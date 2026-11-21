@@ -1,0 +1,5 @@
+package tn.enicar.healthcare.config;
+
+public class WebServiceConfig {
+
+}

@@ -1,0 +1,5 @@
+package tn.enicar.healthcare.web;
+
+public class PatientController {
+
+}

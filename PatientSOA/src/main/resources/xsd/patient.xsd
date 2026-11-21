@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:tns="http://enicarthage.tn/smarthealth/patient"
+           targetNamespace="http://enicarthage.tn/smarthealth/patient"
+           elementFormDefault="qualified">
+
+    <!-- ===== Operation 1: verifierDroitsCNAM ===== -->
+    <xs:element name="verifierDroitsCNAMRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="patientId" type="xs:string"/>
+                <xs:element name="numeroVignetteCNAM" type="xs:string"/>
+                <xs:element name="codeActe" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="verifierDroitsCNAMResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="droitsValides" type="xs:boolean"/>
+                <xs:element name="tauxRemboursement" type="xs:int"/>
+                <xs:element name="message" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- ===== Operation 2: emettreFeuilleDeSoins ===== -->
+    <xs:element name="emettreFeuilleDeSoinsRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="patientId" type="xs:string"/>
+                <xs:element name="medecinId" type="xs:string"/>
+                <xs:element name="codeActe" type="xs:string"/>
+                <xs:element name="dateActe" type="xs:date"/>
+                <xs:element name="montant" type="xs:decimal"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="emettreFeuilleDeSoinsResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="numeroFeuille" type="xs:string"/>
+                <xs:element name="statut" type="xs:string"/>
+                <xs:element name="tauxRemboursement" type="xs:int"/>
+                <xs:element name="montantRembourse" type="xs:decimal"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- ===== Operation 3: consulterHistorique ===== -->
+    <xs:element name="consulterHistoriqueRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="patientId" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="consulterHistoriqueResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="acte" type="tns:Acte" minOccurs="0" maxOccurs="unbounded"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- ===== Shared type ===== -->
+    <xs:complexType name="Acte">
+        <xs:sequence>
+            <xs:element name="numeroFeuille" type="xs:string"/>
+            <xs:element name="codeActe" type="xs:string"/>
+            <xs:element name="medecinId" type="xs:string"/>
+            <xs:element name="dateActe" type="xs:date"/>
+            <xs:element name="montant" type="xs:decimal"/>
+            <xs:element name="tauxRemboursement" type="xs:int"/>
+        </xs:sequence>
+    </xs:complexType>
+</xs:schema>

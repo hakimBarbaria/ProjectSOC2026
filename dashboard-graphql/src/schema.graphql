@@ -1,0 +1,66 @@
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+type Vital {
+  date: String!
+  frequenceCardiaque: Int!
+  spo2: Int!
+  temperature: Float!
+  tensionSys: Int!
+  tensionDia: Int!
+}
+
+type Alerte {
+  id: ID!
+  type: String!
+  gravite: RiskLevel!
+  message: String!
+  date: String!
+}
+
+type Traitement {
+  medicament: String!
+  posologie: String!
+  debut: String!
+}
+
+type Soin {
+  date: String!
+  type: String!
+  medecin: String!
+  notes: String
+}
+
+type Patient {
+  id: ID!
+  nom: String!
+  prenom: String!
+  age: Int!
+  service: String!
+  pathologie: String!
+  niveauRisque: RiskLevel!
+  vitals(last: Int = 1): [Vital!]!
+  alertes(last: Int = 5): [Alerte!]!
+  traitementEnCours: Traitement
+  historiqueSoins(from: String, to: String, limit: Int): [Soin!]!
+}
+
+input PatientFilter {
+  service: String
+  pathologie: String
+  niveauRisque: RiskLevel
+}
+
+type Query {
+  patient(id: ID!): Patient
+  patients(filter: PatientFilter): [Patient!]!
+  services: [String!]!
+}
+
+type Mutation {
+  ajouterAlerte(patientId: ID!, type: String!, gravite: RiskLevel!, message: String!): Alerte!
+}

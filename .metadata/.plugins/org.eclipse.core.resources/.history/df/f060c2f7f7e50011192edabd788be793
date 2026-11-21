@@ -1,0 +1,5 @@
+package tn.enicar.healthcare.services;
+
+public class PatientService {
+
+}
