@@ -1,0 +1,24 @@
+{
+  "name": "telemetrie-grpc-service",
+  "version": "1.0.0",
+  "description": "Service 4 - Telemetrie Medicale & Alerte Urgence Temps Reel (gRPC + passerelle HTTP Express)",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "capteur": "node scripts/capteur-virtuel.js",
+    "simulation": "node scripts/simulation.js",
+    "centrale": "node scripts/centrale-surveillance.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
+    "cors": "^2.8.6",
+    "express": "^5.3.0"
+  }
+}

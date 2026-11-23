@@ -1,0 +1,983 @@
+openapi: 3.1.0
+info:
+  title: Smart Healthcare - Portail Patient & Rendez-vous (REST)
+  description: "Service 2 : gestion des rendez-vous (CRUD), consultation des creneaux\
+    \ disponibles, historique des prescriptions, mise a jour du profil patient, et\
+    \ flux d'urgence (creneau d'urgence / envoi d'ambulance) utilises par l'orchestrateur."
+  contact:
+    name: ENICarthage - GINF 3
+  version: 1.0.0
+servers:
+- url: http://localhost:8082
+  description: Generated server url
+tags:
+- name: Patients
+  description: "Profil patient, coordonnees et historique"
+- name: Urgences
+  description: Creneaux d'urgence et envoi d'ambulance (appeles par l'orchestrateur)
+- name: Ordonnances
+  description: Prescriptions medicales
+paths:
+  /api/rendez-vous/{id}:
+    get:
+      tags:
+      - Rendez-vous
+      summary: Consulter un rendez-vous
+      operationId: consulter
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RendezVous"
+    put:
+      tags:
+      - Rendez-vous
+      summary: "Modifier un rendez-vous (creneau, motif, type, statut, notes)"
+      operationId: modifier
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRendezVousRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RendezVous"
+    delete:
+      tags:
+      - Rendez-vous
+      summary: Supprimer un rendez-vous
+      operationId: supprimer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+  /api/patients/{id}:
+    get:
+      tags:
+      - Patients
+      summary: Consulter le profil d'un patient
+      operationId: consulter_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Patient"
+    put:
+      tags:
+      - Patients
+      summary: Mettre a jour l'ensemble du profil patient
+      operationId: mettreAJour
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePatientRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Patient"
+  /api/urgences/rendez-vous:
+    post:
+      tags:
+      - Urgences
+      summary: Reserver automatiquement le premier creneau d'urgence disponible
+      operationId: reserver
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UrgenceRendezVousRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RendezVous"
+  /api/urgences/ambulances:
+    get:
+      tags:
+      - Urgences
+      summary: Lister les interventions d'ambulance
+      operationId: lister
+      parameters:
+      - name: patientId
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InterventionAmbulance"
+    post:
+      tags:
+      - Urgences
+      summary: Declencher l'envoi d'une ambulance au domicile du patient
+      operationId: envoyer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AmbulanceRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/InterventionAmbulance"
+  /api/rendez-vous:
+    get:
+      tags:
+      - Rendez-vous
+      summary: "Lister les rendez-vous (filtres : patient, medecin, statut)"
+      operationId: lister_1
+      parameters:
+      - name: patientId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: medecinId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: statut
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - PLANIFIE
+          - CONFIRME
+          - ANNULE
+          - TERMINE
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RendezVous"
+    post:
+      tags:
+      - Rendez-vous
+      summary: Prendre un rendez-vous sur un creneau disponible
+      operationId: prendre
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRendezVousRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RendezVous"
+  /api/patients:
+    get:
+      tags:
+      - Patients
+      summary: Lister les patients
+      operationId: lister_2
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Patient"
+    post:
+      tags:
+      - Patients
+      summary: Creer un profil patient
+      operationId: creer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePatientRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Patient"
+  /api/urgences/ambulances/{id}/statut:
+    patch:
+      tags:
+      - Urgences
+      summary: Mettre a jour le statut d'une intervention
+      operationId: changerStatut
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StatutInterventionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/InterventionAmbulance"
+  /api/rendez-vous/{id}/annulation:
+    patch:
+      tags:
+      - Rendez-vous
+      summary: Annuler un rendez-vous (le creneau redevient disponible)
+      operationId: annuler
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RendezVous"
+  /api/patients/{id}/coordonnees:
+    patch:
+      tags:
+      - Patients
+      summary: Mettre a jour partiellement les coordonnees et le contact d'urgence
+      operationId: mettreAJourCoordonnees
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCoordonneesRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Patient"
+  /api/urgences/ambulances/{id}:
+    get:
+      tags:
+      - Urgences
+      summary: Suivre une intervention
+      operationId: consulter_2
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/InterventionAmbulance"
+  /api/patients/{id}/rendez-vous:
+    get:
+      tags:
+      - Patients
+      summary: Rendez-vous d'un patient
+      operationId: rendezVous
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: statut
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - PLANIFIE
+          - CONFIRME
+          - ANNULE
+          - TERMINE
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RendezVous"
+  /api/patients/{id}/prescriptions:
+    get:
+      tags:
+      - Patients
+      summary: Historique des prescriptions et ordonnances d'un patient
+      operationId: prescriptions
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: statut
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - DELIVREE
+          - EXPIREE
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Ordonnance"
+  /api/patients/{id}/interventions:
+    get:
+      tags:
+      - Patients
+      summary: Interventions d'ambulance d'un patient
+      operationId: interventions
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InterventionAmbulance"
+  /api/ordonnances/{id}:
+    get:
+      tags:
+      - Ordonnances
+      summary: Consulter le detail d'une ordonnance
+      operationId: consulter_3
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Ordonnance"
+  /api/medecins:
+    get:
+      tags:
+      - Medecins & creneaux
+      summary: "Lister les medecins, filtre optionnel par specialite"
+      operationId: medecins
+      parameters:
+      - name: specialite
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Medecin"
+  /api/medecins/{id}:
+    get:
+      tags:
+      - Medecins & creneaux
+      summary: Consulter un medecin
+      operationId: medecin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Medecin"
+  /api/creneaux:
+    get:
+      tags:
+      - Medecins & creneaux
+      summary: Consulter les creneaux
+      description: "Par defaut : creneaux disponibles sur les 14 prochains jours (ou\
+        \ sur la journee 'date'). Passer disponible=false pour lister les creneaux\
+        \ deja reserves."
+      operationId: creneaux
+      parameters:
+      - name: medecinId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: specialite
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: date
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: disponible
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Creneau"
+  /api/creneaux/{id}:
+    get:
+      tags:
+      - Medecins & creneaux
+      summary: Consulter un creneau
+      operationId: creneau
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Creneau"
+components:
+  schemas:
+    UpdateRendezVousRequest:
+      type: object
+      description: "Modification d'un rendez-vous : changement de creneau, motif,\
+        \ type ou notes"
+      properties:
+        creneauId:
+          type: integer
+          format: int64
+        motif:
+          type: string
+          maxLength: 255
+          minLength: 0
+        type:
+          type: string
+          enum:
+          - CONSULTATION
+          - SUIVI
+          - TELECONSULTATION
+          - URGENCE
+        statut:
+          type: string
+          enum:
+          - PLANIFIE
+          - CONFIRME
+          - ANNULE
+          - TERMINE
+        notes:
+          type: string
+          maxLength: 1000
+          minLength: 0
+    Creneau:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        debut:
+          type: string
+          format: date-time
+        fin:
+          type: string
+          format: date-time
+        disponible:
+          type: boolean
+        urgence:
+          type: boolean
+        medecin:
+          $ref: "#/components/schemas/Medecin"
+    Medecin:
+      type: object
+      properties:
+        id:
+          type: string
+        nom:
+          type: string
+        prenom:
+          type: string
+        specialite:
+          type: string
+        service:
+          type: string
+        telephone:
+          type: string
+    RendezVous:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        patientId:
+          type: string
+        patientNom:
+          type: string
+        creneau:
+          $ref: "#/components/schemas/Creneau"
+        motif:
+          type: string
+        type:
+          type: string
+          enum:
+          - CONSULTATION
+          - SUIVI
+          - TELECONSULTATION
+          - URGENCE
+        statut:
+          type: string
+          enum:
+          - PLANIFIE
+          - CONFIRME
+          - ANNULE
+          - TERMINE
+        notes:
+          type: string
+        dateCreation:
+          type: string
+          format: date-time
+        dateModification:
+          type: string
+          format: date-time
+    ContactUrgence:
+      type: object
+      description: Personne a contacter en cas d'urgence
+      properties:
+        nom:
+          type: string
+          maxLength: 150
+          minLength: 0
+        telephone:
+          type: string
+          pattern: "^(\\+216)?[2-9]\\d{7}$"
+    Coordonnees:
+      type: object
+      description: Coordonnees du patient
+      properties:
+        email:
+          type: string
+        telephone:
+          type: string
+          pattern: "^(\\+216)?[2-9]\\d{7}$"
+        adresse:
+          type: string
+          maxLength: 255
+          minLength: 0
+        ville:
+          type: string
+          maxLength: 100
+          minLength: 0
+        codePostal:
+          type: string
+          pattern: "^\\d{4}$"
+    UpdatePatientRequest:
+      type: object
+      description: Mise a jour complete du profil (hors identifiant)
+      properties:
+        nom:
+          type: string
+          minLength: 1
+        prenom:
+          type: string
+          minLength: 1
+        dateNaissance:
+          type: string
+          format: date
+        sexe:
+          type: string
+          enum:
+          - M
+          - F
+        cin:
+          type: string
+          pattern: "^\\d{8}$"
+        numeroVignetteCNAM:
+          type: string
+          pattern: "^CNAM-\\d{6}$"
+        groupeSanguin:
+          type: string
+        allergies:
+          type: string
+        coordonnees:
+          $ref: "#/components/schemas/Coordonnees"
+        contactUrgence:
+          $ref: "#/components/schemas/ContactUrgence"
+      required:
+      - dateNaissance
+      - sexe
+    Patient:
+      type: object
+      description: Profil patient
+      properties:
+        id:
+          type: string
+        nom:
+          type: string
+        prenom:
+          type: string
+        dateNaissance:
+          type: string
+          format: date
+        age:
+          type: integer
+          format: int32
+        sexe:
+          type: string
+          enum:
+          - M
+          - F
+        cin:
+          type: string
+        numeroVignetteCNAM:
+          type: string
+        groupeSanguin:
+          type: string
+        allergies:
+          type: string
+        coordonnees:
+          $ref: "#/components/schemas/Coordonnees"
+        contactUrgence:
+          $ref: "#/components/schemas/ContactUrgence"
+    UrgenceRendezVousRequest:
+      type: object
+      description: Reservation automatique du premier creneau disponible pour une
+        urgence
+      properties:
+        patientId:
+          type: string
+          minLength: 1
+        specialite:
+          type: string
+          example: Cardiologie
+        motif:
+          type: string
+          maxLength: 255
+          minLength: 0
+        priorite:
+          type: string
+          enum:
+          - BASSE
+          - MOYENNE
+          - HAUTE
+          - CRITIQUE
+        alerteId:
+          type: string
+          description: Identifiant de l'alerte d'origine (telemetrie gRPC)
+    AmbulanceRequest:
+      type: object
+      description: Demande d'envoi d'une ambulance
+      properties:
+        patientId:
+          type: string
+          minLength: 1
+        adresse:
+          type: string
+          description: Adresse d'intervention ; par defaut l'adresse du patient
+        motif:
+          type: string
+          maxLength: 255
+          minLength: 0
+        priorite:
+          type: string
+          enum:
+          - BASSE
+          - MOYENNE
+          - HAUTE
+          - CRITIQUE
+        alerteId:
+          type: string
+      required:
+      - priorite
+    InterventionAmbulance:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        patientId:
+          type: string
+        patientNom:
+          type: string
+        adresse:
+          type: string
+        motif:
+          type: string
+        priorite:
+          type: string
+          enum:
+          - BASSE
+          - MOYENNE
+          - HAUTE
+          - CRITIQUE
+        statut:
+          type: string
+          enum:
+          - DEPECHEE
+          - EN_ROUTE
+          - SUR_PLACE
+          - TRANSPORT_HOPITAL
+          - TERMINEE
+          - ANNULEE
+        vehicule:
+          type: string
+        delaiEstimeMinutes:
+          type: integer
+          format: int32
+        alerteOrigineId:
+          type: string
+        dateDemande:
+          type: string
+          format: date-time
+        dateMiseAJour:
+          type: string
+          format: date-time
+    CreateRendezVousRequest:
+      type: object
+      description: Prise de rendez-vous sur un creneau disponible
+      properties:
+        patientId:
+          type: string
+          minLength: 1
+        creneauId:
+          type: integer
+          format: int64
+        motif:
+          type: string
+          maxLength: 255
+          minLength: 0
+        type:
+          type: string
+          enum:
+          - CONSULTATION
+          - SUIVI
+          - TELECONSULTATION
+          - URGENCE
+        notes:
+          type: string
+          maxLength: 1000
+          minLength: 0
+      required:
+      - creneauId
+    CreatePatientRequest:
+      type: object
+      description: Creation d'un profil patient
+      properties:
+        id:
+          type: string
+          minLength: 1
+          pattern: "^P\\d{3,}$"
+        nom:
+          type: string
+          minLength: 1
+        prenom:
+          type: string
+          minLength: 1
+        dateNaissance:
+          type: string
+          format: date
+        sexe:
+          type: string
+          enum:
+          - M
+          - F
+        cin:
+          type: string
+          pattern: "^\\d{8}$"
+        numeroVignetteCNAM:
+          type: string
+          pattern: "^CNAM-\\d{6}$"
+        groupeSanguin:
+          type: string
+        allergies:
+          type: string
+        coordonnees:
+          $ref: "#/components/schemas/Coordonnees"
+        contactUrgence:
+          $ref: "#/components/schemas/ContactUrgence"
+      required:
+      - dateNaissance
+      - sexe
+    StatutInterventionRequest:
+      type: object
+      description: Mise a jour du statut d'une intervention
+      properties:
+        statut:
+          type: string
+          enum:
+          - DEPECHEE
+          - EN_ROUTE
+          - SUR_PLACE
+          - TRANSPORT_HOPITAL
+          - TERMINEE
+          - ANNULEE
+      required:
+      - statut
+    UpdateCoordonneesRequest:
+      type: object
+      description: "Mise a jour partielle des coordonnees : seuls les champs fournis\
+        \ sont modifies"
+      properties:
+        coordonnees:
+          $ref: "#/components/schemas/Coordonnees"
+        contactUrgence:
+          $ref: "#/components/schemas/ContactUrgence"
+    LigneOrdonnance:
+      type: object
+      properties:
+        medicament:
+          type: string
+        dosage:
+          type: string
+        posologie:
+          type: string
+        dureeJours:
+          type: integer
+          format: int32
+    Ordonnance:
+      type: object
+      properties:
+        id:
+          type: string
+        patientId:
+          type: string
+        medecin:
+          $ref: "#/components/schemas/Medecin"
+        dateEmission:
+          type: string
+          format: date
+        dateValidite:
+          type: string
+          format: date
+        statut:
+          type: string
+          enum:
+          - ACTIVE
+          - DELIVREE
+          - EXPIREE
+        remarques:
+          type: string
+        lignes:
+          type: array
+          items:
+            $ref: "#/components/schemas/LigneOrdonnance"
