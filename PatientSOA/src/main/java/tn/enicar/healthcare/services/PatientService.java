@@ -13,10 +13,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Service
 public class PatientService {
 
-    private final Map<String, String> assures = Map.of(
-            "P001", "CNAM-123456",
-            "P002", "CNAM-654321"
-    );
+	private final Map<String, String> assures = Map.of(
+	        "P001", "CNAM-123456",
+	        "P002", "CNAM-654321",
+	        "P003", "CNAM-789012",
+	        "P004", "CNAM-345678"
+	);
 
     private final Map<String, Integer> tauxParActe = Map.of(
             "C", 80, 

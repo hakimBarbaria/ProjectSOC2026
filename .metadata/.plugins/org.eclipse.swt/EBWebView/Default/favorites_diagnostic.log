@@ -16,3 +16,11 @@
 2026-11-21 22:28:22.764: [INFO] BookmarksLoadDropped droppedNodes=0
 2026-11-21 22:28:22.764: [INFO] BookmarksSnapshot Startup total=0 bar=0 other=0 mobile=0 showBar=0 showBarNTP=1
 2026-11-21 22:28:31.897: [INFO] BookmarksSnapshot Shutdown total=0 bar=0 other=0 mobile=0 showBar=0 showBarNTP=1
+2026-11-24 09:24:59.487: [INFO] CurrentProfilePath: C:\Users\hakim\Desktop\ProjectSOC\.metadata\.plugins\org.eclipse.swt\EBWebView\Default
+2026-11-24 09:24:59.487: [INFO] Profiles total count: 1
+2026-11-24 09:24:59.487: [INFO] Profile: name=Profil 1 path=C:\Users\hakim\Desktop\ProjectSOC\.metadata\.plugins\org.eclipse.swt\EBWebView\Default lastActive=null
+2026-11-24 09:24:59.487: [INFO] LastUsedProfileDir: C:\Users\hakim\Desktop\ProjectSOC\.metadata\.plugins\org.eclipse.swt\EBWebView\Default
+2026-11-24 09:24:59.487: [INFO] OnDoneLoading sync enabled: 0
+2026-11-24 09:24:59.487: [INFO] BookmarkModelLoaded, ids_reassigned: 0
+2026-11-24 09:24:59.487: [INFO] BookmarksLoadDropped droppedNodes=0
+2026-11-24 09:24:59.487: [INFO] BookmarksSnapshot Startup total=0 bar=0 other=0 mobile=0 showBar=0 showBarNTP=1

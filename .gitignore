@@ -1,0 +1,10 @@
+.metadata/
+.settings/
+.classpath
+.project
+.idea/
+.vscode/
+*.iml
+target/
+node_modules/
+.env

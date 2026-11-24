@@ -4,7 +4,6 @@
            targetNamespace="http://enicarthage.tn/smarthealth/patient"
            elementFormDefault="qualified">
 
-    <!-- ===== Operation 1: verifierDroitsCNAM ===== -->
     <xs:element name="verifierDroitsCNAMRequest">
         <xs:complexType>
             <xs:sequence>
@@ -25,7 +24,6 @@
         </xs:complexType>
     </xs:element>
 
-    <!-- ===== Operation 2: emettreFeuilleDeSoins ===== -->
     <xs:element name="emettreFeuilleDeSoinsRequest">
         <xs:complexType>
             <xs:sequence>
@@ -49,7 +47,6 @@
         </xs:complexType>
     </xs:element>
 
-    <!-- ===== Operation 3: consulterHistorique ===== -->
     <xs:element name="consulterHistoriqueRequest">
         <xs:complexType>
             <xs:sequence>
@@ -66,7 +63,6 @@
         </xs:complexType>
     </xs:element>
 
-    <!-- ===== Shared type ===== -->
     <xs:complexType name="Acte">
         <xs:sequence>
             <xs:element name="numeroFeuille" type="xs:string"/>
