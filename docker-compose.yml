@@ -15,7 +15,7 @@ services:
     build: ./telemetrie-grpc
     restart: unless-stopped
     ports:
-      - "50051:50051"
+      - "50051:50051"   # so the virtual sensors on your PC can stream over gRPC
 
   orchestrateur:
     build: ./orchestrateur
@@ -32,7 +32,7 @@ services:
       - graphql
       - telemetrie
 
-    gateway:
+  gateway:
     build: ./appGateway
     restart: unless-stopped
     ports:
