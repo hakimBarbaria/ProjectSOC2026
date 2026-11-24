@@ -1,0 +1,169 @@
+// =============================================================================
+// Service 4 : Telemetrie Medicale & Alerte Urgence Temps Reel (gRPC)
+// Smart Healthcare - Projet SOC 2026-2027
+//
+// Flux temps reel des objets connectes medicaux (IoT) portes par les patients
+// a domicile vers la centrale de surveillance, avec detection immediate des
+// depassements de seuils critiques et diffusion d'alertes prioritaires.
+// =============================================================================
+syntax = "proto3";
+
+package smarthealth.telemetrie.v1;
+
+service TelemetrieMedicale {
+
+  // --- Cote capteur IoT -------------------------------------------------------
+
+  // Streaming client : le capteur envoie un flux continu de mesures ;
+  // la centrale repond par un resume a la fermeture du flux.
+  rpc EnvoyerFluxMesures (stream MesureBiometrique) returns (ResumeFlux);
+
+  // Streaming bidirectionnel : chaque mesure recoit immediatement un accuse
+  // contenant les eventuelles alertes declenchees (faible latence).
+  rpc SurveillerEnDirect (stream MesureBiometrique) returns (stream AccuseMesure);
+
+  // Unaire : envoi d'une mesure ponctuelle.
+  rpc EnvoyerMesure (MesureBiometrique) returns (AccuseMesure);
+
+  // --- Cote centrale de surveillance / orchestrateur --------------------------
+
+  // Streaming serveur : abonnement aux alertes en temps reel (filtrables).
+  rpc AbonnerAlertes (FiltreAlertes) returns (stream Alerte);
+
+  // Streaming serveur : suivi en direct des constantes d'un patient.
+  rpc SuivreConstantes (PatientRequete) returns (stream MesureBiometrique);
+
+  rpc DernieresConstantes (PatientRequete) returns (ListeMesures);
+  rpc ListerAlertes (FiltreAlertes) returns (ListeAlertes);
+  rpc AcquitterAlerte (AcquittementRequete) returns (Alerte);
+  rpc ObtenirSeuils (Vide) returns (Seuils);
+}
+
+// -----------------------------------------------------------------------------
+// Enumerations
+// -----------------------------------------------------------------------------
+
+enum Priorite {
+  PRIORITE_INCONNUE = 0;
+  BASSE = 1;
+  MOYENNE = 2;
+  HAUTE = 3;
+  CRITIQUE = 4;
+}
+
+enum TypeAlerte {
+  TYPE_ALERTE_INCONNU = 0;
+  CRISE_CARDIAQUE = 1;
+  TACHYCARDIE = 2;
+  BRADYCARDIE = 3;
+  HYPOXIE = 4;
+  DETRESSE_RESPIRATOIRE = 5;
+  HYPERTENSION = 6;
+  HYPOTENSION = 7;
+  HYPERTHERMIE = 8;
+  HYPOTHERMIE = 9;
+  CHUTE = 10;
+}
+
+enum StatutAlerte {
+  STATUT_ALERTE_INCONNU = 0;
+  NOUVELLE = 1;
+  ACQUITTEE = 2;
+}
+
+// -----------------------------------------------------------------------------
+// Messages
+// -----------------------------------------------------------------------------
+
+// Mesure emise par un capteur. Les constantes sont optionnelles : un oxymetre
+// n'envoie que spo2 + frequence_cardiaque, un accelerometre que la chute, etc.
+message MesureBiometrique {
+  string capteur_id = 1;                    // ex. CAP-P001-CARDIO
+  string patient_id = 2;                    // identifiant patient partage (P001...)
+  int64 horodatage_ms = 3;                  // epoch ms ; 0 = heure de reception
+  optional int32 frequence_cardiaque = 4;   // bpm
+  optional int32 spo2 = 5;                  // saturation en oxygene, %
+  optional double temperature = 6;          // degres Celsius
+  optional int32 tension_systolique = 7;    // mmHg
+  optional int32 tension_diastolique = 8;   // mmHg
+  optional int32 frequence_respiratoire = 9;// cycles / min
+  bool chute_detectee = 10;                 // accelerometre
+  optional double acceleration_g = 11;      // pic d'acceleration (g)
+}
+
+message Alerte {
+  string id = 1;
+  string patient_id = 2;
+  string capteur_id = 3;
+  TypeAlerte type = 4;
+  Priorite priorite = 5;
+  string message = 6;
+  string parametre = 7;           // constante en cause, ex. "frequence_cardiaque"
+  double valeur = 8;              // valeur mesuree
+  double seuil = 9;               // seuil franchi
+  int64 horodatage_ms = 10;
+  StatutAlerte statut = 11;
+  string acquittee_par = 12;
+  int64 acquittee_le_ms = 13;
+  MesureBiometrique mesure = 14;  // mesure ayant declenche l'alerte
+}
+
+message AccuseMesure {
+  bool acceptee = 1;
+  string erreur = 2;
+  int64 recue_le_ms = 3;
+  repeated Alerte alertes = 4;
+}
+
+message ResumeFlux {
+  string capteur_id = 1;
+  string patient_id = 2;
+  int32 mesures_recues = 3;
+  int32 mesures_rejetees = 4;
+  int32 alertes_declenchees = 5;
+  repeated string alerte_ids = 6;
+  int64 duree_ms = 7;
+}
+
+message FiltreAlertes {
+  string patient_id = 1;          // vide = tous les patients
+  Priorite priorite_min = 2;      // PRIORITE_INCONNUE = toutes
+  bool inclure_recentes = 3;      // AbonnerAlertes : rejouer d'abord les alertes non acquittees
+  int32 limite = 4;               // ListerAlertes : nombre max (defaut 50)
+  StatutAlerte statut = 5;        // STATUT_ALERTE_INCONNU = tous
+}
+
+message PatientRequete {
+  string patient_id = 1;
+  int32 limite = 2;               // DernieresConstantes : defaut 20
+}
+
+message ListeMesures {
+  string patient_id = 1;
+  repeated MesureBiometrique mesures = 2;
+}
+
+message ListeAlertes {
+  repeated Alerte alertes = 1;
+}
+
+message AcquittementRequete {
+  string alerte_id = 1;
+  string acquittee_par = 2;       // ex. "Dr. Trabelsi"
+}
+
+message RegleSeuil {
+  string parametre = 1;
+  string operateur = 2;           // ">", ">=", "<", "<=", "=="
+  double valeur = 3;
+  TypeAlerte type = 4;
+  Priorite priorite = 5;
+  string description = 6;
+}
+
+message Seuils {
+  repeated RegleSeuil regles = 1;
+  int64 delai_anti_rebond_ms = 2; // une alerte identique n'est pas re-emise avant ce delai
+}
+
+message Vide {}

@@ -1,0 +1,19 @@
+{
+  "name": "orchestrateur-service",
+  "version": "1.0.0",
+  "description": "Orchestrateur - workflow de prise en charge d'une alerte medicale a domicile",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "fast-xml-parser": "^5.12.1"
+  }
+}
