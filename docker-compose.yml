@@ -1,0 +1,51 @@
+services:
+  soap-service:
+    build: ./PatientSOA
+    restart: unless-stopped
+
+  portail-rest:
+    build: ./portail-rest
+    restart: unless-stopped
+
+  graphql:
+    build: ./dashboard-graphql
+    restart: unless-stopped
+
+  telemetrie:
+    build: ./telemetrie-grpc
+    restart: unless-stopped
+    ports:
+      - "50051:50051"
+
+  orchestrateur:
+    build: ./orchestrateur
+    restart: unless-stopped
+    environment:
+      SOAP_URL: http://soap-service:8081/ws
+      REST_URL: http://portail-rest:8082
+      GRAPHQL_URL: http://graphql:8083/
+      TELEMETRIE_HTTP_URL: http://telemetrie:8084
+      TELEMETRIE_GRPC: telemetrie:50051
+    depends_on:
+      - soap-service
+      - portail-rest
+      - graphql
+      - telemetrie
+
+    gateway:
+    build: ./appGateway
+    restart: unless-stopped
+    ports:
+      - "8080:8080"     # the ONLY public entry point
+    environment:
+      SOAP_URL: http://soap-service:8081
+      REST_URL: http://portail-rest:8082
+      GRAPHQL_URL: http://graphql:8083
+      TELEMETRIE_URL: http://telemetrie:8084
+      ORCHESTRATEUR_URL: http://orchestrateur:8085
+    depends_on:
+      - soap-service
+      - portail-rest
+      - graphql
+      - telemetrie
+      - orchestrateur
