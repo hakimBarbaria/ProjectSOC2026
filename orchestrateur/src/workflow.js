@@ -27,6 +27,7 @@ export async function traiterAlerte(alerte, source = "inconnue", log = console.l
   if (rang(alerte.priorite) < rang(config.prioriteMin)) return null; // below threshold
   if (dejaTraitees.has(alerte.id)) return null; // same alert received by gRPC AND webhook
   dejaTraitees.add(alerte.id);
+  if (dejaTraitees.size > 5000) dejaTraitees.delete(dejaTraitees.values().next().value); // bounded memory
 
   // One sensor reading can raise several alerts (e.g. heart attack + tachycardia + hypoxia).
   // Merge them into the running intervention instead of dispatching a second ambulance.

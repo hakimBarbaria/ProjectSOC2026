@@ -22,7 +22,21 @@ export function abonnerAuxAlertes(onAlerte, log = console.log) {
   let client;
   let call;
 
+  let retry = null;
+  const reconnecter = (raison) => {
+    if (stopped || retry) return; // "error" and "end" can both fire for one stream
+    retry = setTimeout(() => {
+      retry = null;
+      connecter();
+    }, 3000);
+    log(`[gRPC] connexion perdue (${raison}), nouvelle tentative dans 3 s...`);
+    call?.removeAllListeners();
+    call?.on("error", () => {}); // late errors from the closed stream must not crash the process
+    client?.close(); // release the previous channel before opening a new one
+  };
+
   const connecter = () => {
+    if (stopped) return;
     client = new TelemetrieMedicale(config.telemetrieGrpc, grpc.credentials.createInsecure());
     call = client.AbonnerAlertes({
       patient_id: "",
@@ -33,14 +47,16 @@ export function abonnerAuxAlertes(onAlerte, log = console.log) {
     call.on("data", (alerte) => onAlerte(alerte, "gRPC"));
     call.on("error", (e) => {
       if (stopped || e.code === grpc.status.CANCELLED) return;
-      log(`[gRPC] connexion perdue (${e.details || e.message}), nouvelle tentative dans 3 s...`);
-      setTimeout(connecter, 3000);
+      reconnecter(e.details || e.message);
     });
+    // A server-side close without error (e.g. graceful restart) must also resubscribe.
+    call.on("end", () => reconnecter("flux termine par le serveur"));
   };
 
   connecter();
   return () => {
     stopped = true;
+    clearTimeout(retry);
     call?.cancel();
     client?.close();
   };

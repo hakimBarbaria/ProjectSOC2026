@@ -108,6 +108,11 @@ public class UrgenceService {
         if (!ACTIVES.contains(i.getStatut())) {
             throw new ConflictException("L'intervention " + id + " est deja cloturee (" + i.getStatut() + ")");
         }
+        // The intervention only moves forward (DEPECHEE -> EN_ROUTE -> SUR_PLACE -> TRANSPORT_HOPITAL -> TERMINEE),
+        // or is cancelled. Going back would e.g. re-dispatch a vehicle that is already on site.
+        if (statut != StatutIntervention.ANNULEE && statut.ordinal() <= i.getStatut().ordinal()) {
+            throw new ConflictException("Transition de statut invalide : " + i.getStatut() + " -> " + statut);
+        }
         i.setStatut(statut);
         return InterventionDto.of(i);
     }

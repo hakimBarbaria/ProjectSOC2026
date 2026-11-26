@@ -1,0 +1,101 @@
+<!-- ================================================================ top app bar -->
+<header class="sticky top-0 z-40 flex h-16 items-center gap-2 bg-bg/90 px-2 backdrop-blur-md transition-shadow sm:px-4"
+  [class.shadow-[0_1px_0_var(--line)]]="scrolled()">
+  <button class="btn-icon lg:hidden" aria-label="Ouvrir le menu" (click)="drawer.set(true)"><span aria-hidden="true" class="icon">menu</span></button>
+
+  <a [routerLink]="auth.homePath()" class="flex shrink-0 items-center gap-2.5 rounded-full px-2 py-1.5" aria-label="SmartHealth, accueil">
+    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" class="fill-primary"/><path d="M8 17h4l2.5-5 3.5 9 2.5-4H24" fill="none" class="stroke-on-primary" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span class="hidden text-[22px] tracking-tight text-ink sm:inline">Smart<span class="text-ink-2">Health</span></span>
+  </a>
+
+  <!-- search -->
+  <div class="mx-auto flex min-w-0 flex-1 justify-center px-1 sm:px-6">
+    <button class="group flex h-12 w-full max-w-[640px] items-center gap-3 rounded-full bg-surface-2 px-4 text-left text-ink-3 transition-colors hover:bg-surface-3"
+      (click)="palette.set(true)" aria-label="Rechercher">
+      <span aria-hidden="true" class="icon text-ink-2">search</span>
+      <span class="min-w-0 flex-1 truncate text-[15px]">{{ auth.isStaff() ? 'Rechercher un patient, une page…' : 'Rechercher une page…' }}</span>
+      <span class="hidden items-center gap-1 sm:flex"><span class="kbd">Ctrl</span><span class="kbd">K</span></span>
+    </button>
+  </div>
+
+  <button class="btn-icon" [attr.aria-label]="theme.dark() ? 'Thème clair' : 'Thème sombre'" (click)="theme.toggle()">
+    <span aria-hidden="true" class="icon">{{ theme.dark() ? 'light_mode' : 'dark_mode' }}</span>
+  </button>
+
+  <div class="relative">
+    <button class="flex items-center rounded-full p-1 transition-colors hover:bg-ink/8" aria-label="Compte" [attr.aria-expanded]="menu()" (click)="menu.set(!menu())">
+      <app-avatar [name]="auth.user()?.name || auth.user()?.username || '?'" [size]="34" />
+    </button>
+    @if (menu()) {
+      <div class="fixed inset-0 z-40" (click)="menu.set(false)"></div>
+      <div #menuEl class="absolute top-12 right-0 z-50 w-[320px] rounded-[28px] bg-surface-2 p-2 shadow-card dark:bg-surface-3" role="menu">
+        <div class="flex flex-col items-center gap-2 rounded-3xl bg-surface px-4 pt-6 pb-5 text-center dark:bg-surface-2">
+          <app-avatar [name]="auth.user()?.name || '?'" [size]="64" />
+          <div>
+            <p class="text-lg text-ink">{{ auth.user()?.name }}</p>
+            <p class="text-sm text-ink-3">{{ auth.user()?.email || auth.user()?.username }}</p>
+          </div>
+          <span class="rounded-full border border-line-strong px-3 py-1 text-xs font-medium text-ink-2">{{ roleLabel() }}</span>
+        </div>
+        @if (!auth.isStaff()) {
+          <a routerLink="/portail/profil" class="mt-2 flex h-12 items-center gap-3 rounded-full px-4 text-sm text-ink-2 hover:bg-ink/6" role="menuitem"><span aria-hidden="true" class="icon">account_circle</span>Mon profil</a>
+        }
+        <button class="flex h-12 w-full items-center gap-3 rounded-full px-4 text-sm text-ink-2 hover:bg-ink/6" role="menuitem" (click)="logout()"><span aria-hidden="true" class="icon">logout</span>Se déconnecter</button>
+      </div>
+    }
+  </div>
+</header>
+
+<div class="flex">
+  <!-- ================================================================ navigation (desktop) -->
+  <nav class="sticky top-16 hidden h-[calc(100dvh-4rem)] w-[272px] shrink-0 overflow-y-auto px-3 pt-2 pb-6 lg:block scroll-thin" aria-label="Navigation principale">
+    <ng-container *ngTemplateOutlet="navList" />
+  </nav>
+
+  <!-- ================================================================ content -->
+  <main #main class="min-w-0 flex-1 px-4 pt-4 pb-16 sm:px-8 lg:pl-4">
+    <div class="mx-auto max-w-[1360px]">
+      <router-outlet />
+    </div>
+  </main>
+</div>
+
+<!-- ================================================================ navigation (mobile drawer) -->
+@if (drawer()) {
+  <div class="fixed inset-0 z-50 lg:hidden">
+    <div class="absolute inset-0 bg-scrim" (click)="drawer.set(false)"></div>
+    <nav #drawerEl class="absolute inset-y-0 left-0 w-[300px] max-w-[85vw] overflow-y-auto rounded-r-[28px] bg-surface-1 px-3 pt-4 pb-6 shadow-2xl dark:bg-surface-3" aria-label="Navigation principale">
+      <div class="mb-3 flex items-center justify-between px-3">
+        <span class="text-lg text-ink">Smart<span class="text-ink-2">Health</span></span>
+        <button class="btn-icon" aria-label="Fermer le menu" (click)="drawer.set(false)"><span aria-hidden="true" class="icon">close</span></button>
+      </div>
+      <ng-container *ngTemplateOutlet="navList" />
+    </nav>
+  </div>
+}
+
+<ng-template #navList>
+  @for (s of sections(); track s.name) {
+    @if (s.name) {
+      <p class="mt-5 mb-1 px-4 text-xs font-medium tracking-wide text-ink-3 first:mt-1">{{ s.name }}</p>
+    }
+    <ul class="flex flex-col gap-0.5">
+      @for (n of s.items; track n.path) {
+        <li>
+          <a [routerLink]="n.path" routerLinkActive="bg-primary-soft! text-on-primary-soft! font-medium [&_.icon]:icon-fill"
+            [routerLinkActiveOptions]="{ exact: !!n.exact }"
+            class="group flex h-12 items-center gap-3 rounded-full px-4 text-sm text-ink-2 transition-colors hover:bg-ink/6">
+            <span aria-hidden="true" class="icon text-[22px]">{{ n.icon }}</span>
+            <span class="truncate">{{ n.label }}</span>
+          </a>
+        </li>
+      }
+    </ul>
+  }
+  <div class="mx-4 mt-8 rounded-2xl bg-surface-2 p-4 text-xs leading-relaxed text-ink-3">
+    <p class="mb-1 font-medium text-ink-2">Astuce</p>
+    Appuyez sur <span class="kbd">/</span> ou <span class="kbd">Ctrl</span> <span class="kbd">K</span> pour rechercher partout.
+  </div>
+</ng-template>
+
+<app-command-palette [(open)]="palette" [items]="nav()" />

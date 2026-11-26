@@ -12,14 +12,18 @@ import tn.enicar.healthcare.portail.service.OrdonnanceService;
 public class OrdonnanceController {
 
     private final OrdonnanceService service;
+    private final AccessControl access;
 
-    public OrdonnanceController(OrdonnanceService service) {
+    public OrdonnanceController(OrdonnanceService service, AccessControl access) {
         this.service = service;
+        this.access = access;
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Consulter le detail d'une ordonnance")
     public OrdonnanceDto consulter(@PathVariable String id) {
-        return service.consulter(id);
+        OrdonnanceDto o = service.consulter(id);
+        access.requirePatient(o.patientId());
+        return o;
     }
 }

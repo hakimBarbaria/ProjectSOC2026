@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import tn.enicar.healthcare.portail.service.ConflictException;
+import tn.enicar.healthcare.portail.service.ForbiddenException;
 import tn.enicar.healthcare.portail.service.NotFoundException;
 
 import java.util.LinkedHashMap;
@@ -28,6 +29,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(NotFoundException.class)
     public ProblemDetail notFound(NotFoundException e) {
         return problem(HttpStatus.NOT_FOUND, "Ressource introuvable", e.getMessage());
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ProblemDetail forbidden(ForbiddenException e) {
+        return problem(HttpStatus.FORBIDDEN, "Acces refuse", e.getMessage());
     }
 
     @ExceptionHandler(ConflictException.class)

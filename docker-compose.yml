@@ -66,3 +66,12 @@ services:
       - telemetrie
       - orchestrateur
       - keycloak
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - gateway
+      - keycloak

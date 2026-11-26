@@ -1,0 +1,217 @@
+<app-page-header title="Surveillance live" subtitle="Constantes des capteurs IoT et alertes détectées par le service de télémétrie (gRPC), diffusées en temps réel.">
+  <button class="btn btn-outline" (click)="openSeuils()"><span aria-hidden="true" class="icon text-[20px]!">rule</span>Seuils</button>
+  <button class="btn" [class.btn-tonal]="!paused()" [class.btn-filled]="paused()" (click)="togglePause()">
+    <span aria-hidden="true" class="icon text-[20px]!">{{ paused() ? 'play_arrow' : 'pause' }}</span>{{ paused() ? 'Reprendre' : 'Pause' }}
+  </button>
+</app-page-header>
+
+<!-- status bar -->
+<div appReveal class="mb-6 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl bg-surface-2 px-5 py-3 text-sm text-ink-2">
+  <span class="flex items-center gap-2">
+    <span class="relative flex size-2.5">
+      @if (status() === 'live' && !paused()) { <span class="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-60"></span> }
+      <span class="relative inline-flex size-2.5 rounded-full" [class]="paused() ? 'bg-ink-3' : status() === 'live' ? 'bg-success' : status() === 'connecting' ? 'bg-warn' : 'bg-danger'"></span>
+    </span>
+    <span class="font-medium text-ink">{{ paused() ? 'En pause' : status() === 'live' ? 'En direct' : status() === 'connecting' ? 'Connexion…' : 'Hors ligne' }}</span>
+  </span>
+  <span><span aria-hidden="true" class="icon mr-1 align-[-5px] text-[18px]! text-ink-3">sensors</span>{{ tiles.data()?.length ?? 0 }} patient(s) équipé(s)</span>
+  <span><span aria-hidden="true" class="icon mr-1 align-[-5px] text-[18px]! text-ink-3">bolt</span>{{ eventsPerMin() }} évènement(s) / min</span>
+  <span><span aria-hidden="true" class="icon mr-1 align-[-5px] text-[18px]! text-danger">notifications_active</span>{{ newCount() }} alerte(s) à traiter</span>
+</div>
+
+<div class="grid gap-8 2xl:grid-cols-[minmax(0,1fr)_420px] xl:grid-cols-[minmax(0,1fr)_380px]">
+  <div class="flex min-w-0 flex-col gap-8">
+    <!-- ================================================================ patient tiles -->
+    <section>
+      <h2 class="mb-4 text-lg text-ink">Constantes en direct</h2>
+      @if (tiles.loading()) {
+        <div class="grid gap-4 md:grid-cols-2">@for (i of [1, 2]; track i) { <app-skeleton class="h-64 rounded-3xl!" /> }</div>
+      } @else if (tiles.error()) {
+        <app-error title="Service de télémétrie indisponible" [message]="tiles.error()!" (retry)="tiles.reload()" />
+      } @else {
+        <div class="grid gap-4 md:grid-cols-2">
+          @for (t of tiles.data(); track t.patient_id; let i = $index) {
+            @let m = t.derniere_mesure;
+            <article [appReveal]="i" class="card flex flex-col p-5" [class.border-danger]="t.priorite_max_active === 'CRITIQUE'">
+              <div class="flex items-center gap-3">
+                <div class="min-w-0 flex-1">
+                  <a [routerLink]="['/console/patients', t.patient_id]" class="block truncate text-[17px] text-ink hover:text-primary">{{ names()[t.patient_id] || 'Patient ' + t.patient_id }}</a>
+                  <p class="text-xs text-ink-3"><span class="font-mono">{{ t.patient_id }}</span> · {{ m?.capteur_id || '—' }} · {{ t.nombre_mesures }} mesures</p>
+                </div>
+                @if (t.alertes_actives) {
+                  <app-badge [tone]="PRIORITE[t.priorite_max_active || 'BASSE'].tone" [pulse]="t.priorite_max_active === 'CRITIQUE'" icon="notifications">{{ t.alertes_actives }}</app-badge>
+                } @else {
+                  <app-badge tone="success" icon="check">Stable</app-badge>
+                }
+              </div>
+
+              <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                @for (c of CONSTANTES; track c.key) {
+                  @let v = value(m, c.key);
+                  <div class="rounded-2xl px-3 py-2.5" [class]="isAbnormal(c.key, v) ? 'bg-danger-soft' : 'bg-surface-2'" [appFlash]="v">
+                    <p class="flex items-center gap-1 text-[11px] text-ink-3"><span aria-hidden="true" class="icon text-[14px]!">{{ c.icon }}</span>{{ c.short }}</p>
+                    <p class="mt-0.5 text-xl leading-tight" [class]="isAbnormal(c.key, v) ? 'text-danger' : 'text-ink'">
+                      @if (v !== undefined) { {{ v | number: (c.key === 'temperature' ? '1.1-1' : '1.0-0') }}<span class="ml-0.5 text-[11px] text-ink-3">{{ c.unit }}</span> } @else { <span class="text-ink-3">—</span> }
+                    </p>
+                  </div>
+                }
+                <div class="rounded-2xl bg-surface-2 px-3 py-2.5" [class.bg-danger-soft]="m?.chute_detectee">
+                  <p class="flex items-center gap-1 text-[11px] text-ink-3"><span aria-hidden="true" class="icon text-[14px]!">personal_injury</span>Chute</p>
+                  <p class="mt-0.5 text-xl leading-tight" [class.text-danger]="m?.chute_detectee" [class.text-ink]="!m?.chute_detectee">{{ m?.chute_detectee ? 'Oui' : 'Non' }}</p>
+                </div>
+              </div>
+
+              <div class="mt-4">
+                <div class="mb-1 flex justify-between text-[11px] text-ink-3"><span>Fréquence cardiaque (30 dernières mesures)</span>@if (m) { <span>{{ m.horodatage_ms | date: 'HH:mm:ss' }}</span> }</div>
+                @if (series(t.patient_id, 'frequence_cardiaque').length > 1) {
+                  <app-sparkline [values]="series(t.patient_id, 'frequence_cardiaque')" [normal]="[50, 100]" [h]="56" />
+                } @else {
+                  <div class="flex h-14 items-center justify-center rounded-xl border border-dashed border-line text-xs text-ink-3">En attente de mesures…</div>
+                }
+              </div>
+            </article>
+          } @empty {
+            <div class="card md:col-span-2">
+              <app-empty icon="sensors_off" title="Aucun capteur actif" text="Lancez la simulation gRPC (npm run simulation dans telemetrie-grpc) ou utilisez le simulateur ci-dessous pour envoyer des mesures." />
+            </div>
+          }
+        </div>
+      }
+    </section>
+
+    <!-- ================================================================ simulator -->
+    <section class="card p-6">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="flex items-center gap-2 text-lg text-ink"><span aria-hidden="true" class="icon text-primary">sensors</span>Simulateur de capteur</h2>
+          <p class="mt-1 text-sm text-ink-3">Envoie une mesure au service de télémétrie pour tester la détection des seuils et le workflow d’urgence.</p>
+        </div>
+        <div class="field w-full sm:w-72">
+          <label class="label" for="simp">Patient</label>
+          <select id="simp" class="input h-10!" [(ngModel)]="simPatient">
+            @for (id of simPatients(); track id) { <option [value]="id">{{ id }}{{ names()[id] ? ' · ' + names()[id] : '' }}</option> }
+          </select>
+        </div>
+      </div>
+
+      <div class="mt-5 flex flex-wrap gap-2">
+        @for (s of scenarios; track s.id) {
+          <button class="chip" [attr.aria-pressed]="simScenario() === s.id" (click)="pickScenario(s)"><span aria-hidden="true" class="icon text-[18px]!">{{ s.icon }}</span>{{ s.label }}</button>
+        }
+      </div>
+
+      <div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        @for (c of CONSTANTES; track c.key) {
+          <div class="field">
+            <label class="label truncate" [for]="'sim-' + c.key">{{ c.short }} <span class="text-ink-3">({{ c.unit }})</span></label>
+            <input class="input h-11!" type="number" [id]="'sim-' + c.key" [name]="c.key" step="any" [ngModel]="$any(simValues)[c.key]" (ngModelChange)="$any(simValues)[c.key] = $event === '' || $event === null ? undefined : +$event; simScenario.set('custom')" />
+          </div>
+        }
+        <div class="field">
+          <label class="label" for="sim-tad">TAD <span class="text-ink-3">(mmHg)</span></label>
+          <input class="input h-11!" type="number" id="sim-tad" name="tad" [ngModel]="simValues.tension_diastolique" (ngModelChange)="simValues.tension_diastolique = $event === '' || $event === null ? undefined : +$event" />
+        </div>
+      </div>
+
+      <div class="mt-5 flex flex-wrap items-center gap-2">
+        <button class="btn btn-filled" [disabled]="simBusy() || autoSend()" (click)="send()">
+          @if (simBusy() && !autoSend()) { <app-spinner [size]="18" /> } @else { <span aria-hidden="true" class="icon text-[20px]!">send</span> }Envoyer la mesure
+        </button>
+        <button class="btn" [class.btn-outline]="!autoSend()" [class.btn-danger]="autoSend()" (click)="toggleAuto()">
+          <span aria-hidden="true" class="icon text-[20px]!">{{ autoSend() ? 'stop_circle' : 'autorenew' }}</span>{{ autoSend() ? 'Arrêter l’envoi continu' : 'Envoi continu (2,5 s)' }}
+        </button>
+        @if (simResult(); as r) {
+          <span class="ml-auto flex flex-wrap items-center gap-2 text-sm">
+            @if (r.acceptee) {
+              <app-badge tone="success" icon="check">Mesure acceptée</app-badge>
+              @for (a of r.alertes; track a.id) { <app-badge [tone]="PRIORITE[a.priorite].tone">{{ typeAlerte(a.type) }}</app-badge> }
+              @if (!r.alertes.length) { <span class="text-ink-3">aucune alerte</span> }
+            } @else {
+              <app-badge tone="danger" icon="block">{{ r.erreur }}</app-badge>
+            }
+          </span>
+        }
+      </div>
+    </section>
+  </div>
+
+  <!-- ================================================================ alert feed -->
+  <aside class="xl:sticky xl:top-20 xl:self-start">
+    <section class="card-soft flex max-h-[calc(100dvh-6rem)] flex-col p-5">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="flex items-center gap-2 text-lg text-ink"><span aria-hidden="true" class="icon icon-fill text-danger">notifications_active</span>Alertes</h2>
+        @if (newCount() > 1) { <button class="btn btn-sm btn-text" (click)="ackAll()">Tout acquitter</button> }
+      </div>
+      <div class="mt-3 inline-flex self-start rounded-full border border-line-strong p-0.5 text-sm">
+        <button class="h-8 rounded-full px-3" [class.bg-primary-soft]="alertFilter() === 'NOUVELLE'" [class.text-on-primary-soft]="alertFilter() === 'NOUVELLE'" (click)="alertFilter.set('NOUVELLE')">À traiter ({{ newCount() }})</button>
+        <button class="h-8 rounded-full px-3" [class.bg-primary-soft]="alertFilter() === 'ALL'" [class.text-on-primary-soft]="alertFilter() === 'ALL'" (click)="alertFilter.set('ALL')">Historique</button>
+      </div>
+
+      @if (alerts.loading()) {
+        <app-skeleton class="mt-4 h-24" /><app-skeleton class="mt-2 h-24" />
+      } @else if (alerts.error()) {
+        <app-error class="mt-4" [message]="alerts.error()!" (retry)="alerts.reload()" />
+      } @else {
+        <ul class="scroll-thin -mx-1 mt-4 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1">
+          @for (a of shownAlerts(); track a.id; let i = $index) {
+            <li [appReveal]="i" class="rounded-2xl bg-surface p-4 dark:bg-surface-3" [class.opacity-70]="a.statut === 'ACQUITTEE'">
+              <div class="flex items-start gap-3">
+                <span class="flex size-9 shrink-0 items-center justify-center rounded-full" [class]="a.priorite === 'CRITIQUE' ? 'bg-critical text-on-critical' : a.priorite === 'HAUTE' ? 'bg-danger-soft text-danger' : 'bg-warn-soft text-warn'">
+                  <span aria-hidden="true" class="icon text-[18px]!">{{ ALERTE_ICON[a.type] || 'warning' }}</span>
+                </span>
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-x-2">
+                    <span class="text-sm font-medium text-ink">{{ typeAlerte(a.type) }}</span>
+                    <app-badge [tone]="PRIORITE[a.priorite].tone" [pulse]="a.statut === 'NOUVELLE'">{{ PRIORITE[a.priorite].label }}</app-badge>
+                  </div>
+                  <p class="mt-1 text-xs leading-relaxed text-ink-2">{{ a.message }}</p>
+                  <p class="mt-1.5 text-[11px] text-ink-3">
+                    <a class="font-mono hover:text-primary" [routerLink]="['/console/patients', a.patient_id]">{{ a.patient_id }}</a>
+                    · {{ names()[a.patient_id] }} · il y a {{ ago(a.horodatage_ms) }}
+                  </p>
+                  @if (a.statut === 'ACQUITTEE') {
+                    <p class="mt-1 text-[11px] text-ink-3"><span aria-hidden="true" class="icon mr-0.5 align-[-3px] text-[14px]!">done_all</span>Acquittée par {{ a.acquittee_par }}</p>
+                  }
+                </div>
+              </div>
+              @if (a.statut === 'NOUVELLE') {
+                <div class="mt-3 flex justify-end">
+                  <button class="btn btn-sm btn-tonal" [disabled]="acking() === a.id" (click)="ack(a)">
+                    @if (acking() === a.id) { <app-spinner [size]="14" /> } @else { <span aria-hidden="true" class="icon text-[18px]!">done</span> }Acquitter
+                  </button>
+                </div>
+              }
+            </li>
+          } @empty {
+            <li class="flex flex-col items-center gap-2 py-14 text-center text-sm text-ink-3"><span aria-hidden="true" class="icon text-[36px]! text-success">verified</span>Aucune alerte {{ alertFilter() === 'NOUVELLE' ? 'à traiter' : '' }}</li>
+          }
+        </ul>
+      }
+    </section>
+  </aside>
+</div>
+
+<!-- ================================================================ thresholds -->
+<app-dialog [(open)]="seuilsOpen" title="Seuils de détection" icon="rule" subtitle="Règles appliquées par le moteur de la centrale de surveillance." [width]="760">
+  @if (seuils.loading()) {
+    <app-skeleton class="h-64" />
+  } @else if (seuils.error()) {
+    <app-error [message]="seuils.error()!" (retry)="seuils.reload()" />
+  } @else if (seuils.data(); as s) {
+    <p class="mb-3 text-sm text-ink-2">Anti-rebond : une alerte identique n’est pas ré-émise pendant {{ s.delai_anti_rebond_ms / 1000 }} s, sauf aggravation.</p>
+    <div class="overflow-x-auto rounded-2xl border border-line">
+      <table class="table">
+        <thead><tr><th>Type</th><th>Règle</th><th>Priorité</th></tr></thead>
+        <tbody>
+          @for (r of s.regles; track $index) {
+            <tr><td class="text-ink">{{ typeAlerte(r.type) }}</td><td><span class="font-mono text-xs">{{ r.parametre }} {{ r.operateur }} {{ r.valeur }}</span><br /><span class="text-xs text-ink-3">{{ r.description }}</span></td><td><app-badge [tone]="PRIORITE[r.priorite].tone">{{ PRIORITE[r.priorite].label }}</app-badge></td></tr>
+          }
+          @for (r of s.regles_combinees; track $index) {
+            <tr><td class="text-ink">{{ typeAlerte(r.type) }} <span class="text-xs text-ink-3">(combinée)</span></td><td class="text-xs">{{ r.description }}</td><td><app-badge [tone]="PRIORITE[r.priorite].tone">{{ PRIORITE[r.priorite].label }}</app-badge></td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+  <ng-container actions><button class="btn btn-text" (click)="seuilsOpen.set(false)">Fermer</button></ng-container>
+</app-dialog>

@@ -1,0 +1,277 @@
+<a routerLink="/console/patients" class="btn btn-sm btn-text -ml-3 mb-2"><span aria-hidden="true" class="icon text-[18px]!">arrow_back</span>Patients</a>
+
+@if (patient.loading()) {
+  <div class="flex items-center gap-4 py-4"><app-skeleton class="size-20 rounded-full!" /><div class="flex-1"><app-skeleton class="h-8 w-64" /><app-skeleton class="mt-2 h-5 w-80 max-w-full" /></div></div>
+} @else if (patient.error()) {
+  <app-error title="Dossier introuvable" [message]="patient.error()!" (retry)="patient.reload()" />
+} @else if (patient.data(); as p) {
+  @let f = fiche.data();
+  <!-- ================================================================ header -->
+  <header appReveal class="flex flex-wrap items-center gap-5 pt-2 pb-6">
+    <app-avatar [name]="p.prenom + ' ' + p.nom" [size]="80" />
+    <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-center gap-3">
+        <h1 class="text-[32px] leading-tight tracking-tight text-ink">{{ p.prenom }} {{ p.nom }}</h1>
+        @if (f) { <app-badge [tone]="RISQUE[f.niveauRisque].tone" [pulse]="f.niveauRisque === 'CRITICAL'">Risque {{ RISQUE[f.niveauRisque].label.toLowerCase() }}</app-badge> }
+        @if (live()) { <app-badge tone="success"><span class="mr-1 inline-block size-1.5 animate-pulse rounded-full bg-current"></span>Live</app-badge> }
+      </div>
+      <p class="mt-1 text-[15px] text-ink-2">
+        <span class="font-mono">{{ p.id }}</span> · {{ p.age }} ans · {{ p.sexe === 'F' ? 'Femme' : 'Homme' }}
+        @if (f) { · {{ f.service }} · {{ f.pathologie }} }
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <button class="btn btn-outline" (click)="editOpen.set(true)"><span aria-hidden="true" class="icon text-[20px]!">edit</span>Modifier</button>
+      <a class="btn btn-filled" routerLink="/console/rendez-vous/nouveau" [queryParams]="{ patient: p.id }"><span aria-hidden="true" class="icon text-[20px]!">event_available</span>Rendez-vous</a>
+    </div>
+  </header>
+
+  @if (p.allergies) {
+    <div class="mb-6 flex items-center gap-3 rounded-2xl bg-danger-soft px-5 py-3 text-sm text-danger"><span aria-hidden="true" class="icon">allergy</span><span><strong>Allergies :</strong> {{ p.allergies }}</span></div>
+  }
+
+  <nav class="tabs mb-6" role="tablist">
+    @for (t of tabs; track t.id) {
+      <button class="tab" role="tab" [class.is-active]="tab() === t.id" [attr.aria-selected]="tab() === t.id" (click)="openTab(t.id)">
+        <span aria-hidden="true" class="icon text-[20px]!">{{ t.icon }}</span>{{ t.label }}
+        @if (t.id === 'apercu' && activeAlerts().length) { <span class="rounded-full bg-danger px-1.5 text-[11px] text-on-critical">{{ activeAlerts().length }}</span> }
+        @if (t.id === 'rdv' && upcoming()) { <span class="text-xs text-ink-3">{{ upcoming() }}</span> }
+      </button>
+    }
+  </nav>
+
+  @switch (tab()) {
+    <!-- ================================================================ overview -->
+    @case ('apercu') {
+      <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div class="flex min-w-0 flex-col gap-6">
+          <section>
+            <div class="mb-3 flex items-center justify-between">
+              <h2 class="text-lg text-ink">Constantes</h2>
+              @if (source()) { <span class="text-xs text-ink-3">Source : {{ source() }} · {{ val('horodatage_ms') | date: 'd MMM, HH:mm:ss' }}</span> }
+            </div>
+            @if (!latest()) {
+              <div class="card"><app-empty icon="sensors_off" title="Aucune mesure disponible" text="Aucun capteur n’a encore transmis de données pour ce patient." /></div>
+            } @else {
+              <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                @for (c of CONSTANTES; track c.key; let i = $index) {
+                  @let v = val(c.key);
+                  @if (v !== undefined) {
+                    <div [appReveal]="i" class="card p-4" [class.border-danger]="abnormal(c.key, v)" [appFlash]="v">
+                      <div class="flex items-center justify-between text-sm text-ink-2">
+                        <span class="flex items-center gap-1.5"><span aria-hidden="true" class="icon text-[20px]!" [class.text-danger]="abnormal(c.key, v)" [class.text-primary]="!abnormal(c.key, v)">{{ c.icon }}</span>{{ c.label }}</span>
+                        @if (abnormal(c.key, v)) { <span aria-hidden="true" class="icon text-[18px]! text-danger">warning</span> }
+                      </div>
+                      <p class="mt-2 text-[34px] leading-none tracking-tight" [class.text-danger]="abnormal(c.key, v)" [class.text-ink]="!abnormal(c.key, v)">
+                        {{ v | number: (c.key === 'temperature' ? '1.1-1' : '1.0-0') }}@if (c.key === 'tension_systolique' && val('tension_diastolique')) {<span class="text-2xl">/{{ val('tension_diastolique') }}</span>}<span class="ml-1 text-sm text-ink-3">{{ c.unit }}</span>
+                      </p>
+                      <p class="mt-1 text-[11px] text-ink-3">Normale {{ c.min }}–{{ c.max }} {{ c.unit }}</p>
+                      @if (points(c.key).length > 1) { <app-sparkline class="mt-3" [values]="points(c.key)" [normal]="[c.min, c.max]" [h]="40" /> }
+                    </div>
+                  }
+                }
+              </div>
+            }
+          </section>
+
+          <section class="card p-5">
+            <h2 class="mb-3 text-base text-ink">Alertes</h2>
+            <ul class="flex flex-col">
+              @for (a of (alertes.data() ?? []).slice(0, 10); track a.id) {
+                <li class="flex items-start gap-3 border-b border-line py-3 last:border-0">
+                  <span aria-hidden="true" class="icon mt-0.5 text-[20px]!" [class.text-danger]="a.statut === 'NOUVELLE'" [class.text-ink-3]="a.statut !== 'NOUVELLE'">{{ ALERTE_ICON[a.type] || 'warning' }}</span>
+                  <div class="min-w-0 flex-1">
+                    <p class="flex flex-wrap items-center gap-2 text-sm text-ink">{{ typeAlerte(a.type) }} <app-badge [tone]="PRIORITE[a.priorite].tone">{{ PRIORITE[a.priorite].label }}</app-badge></p>
+                    <p class="text-xs text-ink-2">{{ a.message }}</p>
+                    <p class="text-[11px] text-ink-3">{{ a.horodatage_ms | date: 'd MMM, HH:mm:ss' }}{{ a.statut === 'ACQUITTEE' ? ' · acquittée par ' + a.acquittee_par : '' }}</p>
+                  </div>
+                  @if (a.statut === 'NOUVELLE') { <button class="btn btn-sm btn-tonal" (click)="ack(a)">Acquitter</button> }
+                </li>
+              }
+              @if (f) {
+                @for (a of f.alertes; track a.id) {
+                  <li class="flex items-start gap-3 border-b border-line py-3 last:border-0">
+                    <span aria-hidden="true" class="icon mt-0.5 text-[20px]! text-ink-3">history</span>
+                    <div class="min-w-0 flex-1">
+                      <p class="flex flex-wrap items-center gap-2 text-sm text-ink">{{ typeAlerte(a.type) }} <app-badge [tone]="RISQUE[a.gravite].tone">{{ RISQUE[a.gravite].label }}</app-badge></p>
+                      <p class="text-xs text-ink-2">{{ a.message }}</p>
+                      <p class="text-[11px] text-ink-3">{{ a.date | date: 'd MMM y, HH:mm' }} · tableau de bord</p>
+                    </div>
+                  </li>
+                }
+              }
+              @if (!(alertes.data() ?? []).length && !f?.alertes?.length) { <li class="py-6 text-center text-sm text-ink-3">Aucune alerte</li> }
+            </ul>
+          </section>
+        </div>
+
+        <aside class="flex flex-col gap-6">
+          <section class="card-soft p-5">
+            <h2 class="text-sm font-medium text-ink-2">Traitement en cours</h2>
+            @if (f?.traitementEnCours; as t) {
+              <p class="mt-3 text-xl text-ink">{{ t.medicament }}</p>
+              <p class="text-sm text-ink-2">{{ t.posologie }}</p>
+              <p class="mt-2 text-xs text-ink-3">Depuis le {{ t.debut | date: 'd MMMM y' }}</p>
+            } @else {
+              <p class="mt-3 text-sm text-ink-3">Non renseigné</p>
+            }
+          </section>
+          <section class="card p-5">
+            <h2 class="text-sm font-medium text-ink-2">Identité</h2>
+            <dl class="mt-3 grid grid-cols-2 gap-y-3 text-sm">
+              <dt class="text-ink-3">Naissance</dt><dd class="text-ink">{{ p.dateNaissance | date: 'd MMM y' }}</dd>
+              <dt class="text-ink-3">Groupe</dt><dd class="text-ink">{{ p.groupeSanguin || '—' }}</dd>
+              <dt class="text-ink-3">CIN</dt><dd class="font-mono text-ink">{{ p.cin || '—' }}</dd>
+              <dt class="text-ink-3">CNAM</dt><dd class="font-mono text-ink">{{ p.numeroVignetteCNAM || '—' }}</dd>
+              <dt class="text-ink-3">Téléphone</dt><dd class="text-ink">{{ p.coordonnees?.telephone || '—' }}</dd>
+              <dt class="text-ink-3">Urgence</dt><dd class="text-ink">{{ p.contactUrgence?.nom || '—' }}</dd>
+            </dl>
+          </section>
+          @if (fiche.error()) {
+            <app-error title="Tableau de bord indisponible" [message]="fiche.error()!" (retry)="fiche.reload()" />
+          }
+        </aside>
+      </div>
+    }
+
+    <!-- ================================================================ record -->
+    @case ('dossier') {
+      <div class="grid gap-6 lg:grid-cols-2">
+        @for (block of [
+          { title: 'Identité', icon: 'badge', rows: [['Nom', p.nom], ['Prénom', p.prenom], ['Date de naissance', (p.dateNaissance | date: 'd MMMM y') ?? '—'], ['Sexe', p.sexe === 'F' ? 'Femme' : 'Homme'], ['CIN', p.cin], ['Dossier', p.id]] },
+          { title: 'Médical', icon: 'medical_information', rows: [['Groupe sanguin', p.groupeSanguin], ['Allergies', p.allergies || 'Aucune connue'], ['Vignette CNAM', p.numeroVignetteCNAM], ['Service', f?.service], ['Pathologie', f?.pathologie]] },
+          { title: 'Coordonnées', icon: 'contact_mail', rows: [['E-mail', p.coordonnees?.email], ['Téléphone', p.coordonnees?.telephone], ['Adresse', p.coordonnees?.adresse], ['Ville', (p.coordonnees?.codePostal ?? '') + ' ' + (p.coordonnees?.ville ?? '')]] },
+          { title: 'Contact d’urgence', icon: 'emergency_home', rows: [['Nom', p.contactUrgence?.nom], ['Téléphone', p.contactUrgence?.telephone]] }
+        ]; track block.title; let i = $index) {
+          <section [appReveal]="i" class="card p-6">
+            <h2 class="flex items-center gap-2 text-base text-ink"><span aria-hidden="true" class="icon text-[20px]! text-primary">{{ block.icon }}</span>{{ block.title }}</h2>
+            <dl class="mt-4 flex flex-col">
+              @for (r of block.rows; track r[0]) {
+                <div class="flex gap-4 border-b border-line py-2.5 text-sm last:border-0"><dt class="w-40 shrink-0 text-ink-3">{{ r[0] }}</dt><dd class="min-w-0 break-words text-ink">{{ r[1] || '—' }}</dd></div>
+              }
+            </dl>
+          </section>
+        }
+      </div>
+    }
+
+    <!-- ================================================================ appointments -->
+    @case ('rdv') {
+      @if (rdv.loading()) { <app-skeleton class="h-48" /> } @else if (rdv.error()) { <app-error [message]="rdv.error()!" (retry)="rdv.reload()" /> } @else {
+        <div class="card overflow-x-auto">
+          <table class="table">
+            <thead><tr><th>Date</th><th>Motif</th><th>Médecin</th><th>Type</th><th>Statut</th></tr></thead>
+            <tbody>
+              @for (r of rdv.data(); track r.id) {
+                <tr>
+                  <td class="whitespace-nowrap text-ink">{{ r.creneau.debut | date: 'EEE d MMM y, HH:mm' }}</td>
+                  <td>{{ r.motif }}</td>
+                  <td class="whitespace-nowrap">Dr {{ r.creneau.medecin.nom }}</td>
+                  <td><app-badge [tone]="TYPE_RDV[r.type].tone">{{ TYPE_RDV[r.type].label }}</app-badge></td>
+                  <td><app-badge [tone]="STATUT_RDV[r.statut].tone">{{ STATUT_RDV[r.statut].label }}</app-badge></td>
+                </tr>
+              } @empty {
+                <tr><td colspan="5" class="text-center text-ink-3">Aucun rendez-vous</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+
+    <!-- ================================================================ prescriptions -->
+    @case ('ordonnances') {
+      @if (ordonnances.loading()) { <app-skeleton class="h-48" /> } @else if (ordonnances.error()) { <app-error [message]="ordonnances.error()!" (retry)="ordonnances.reload()" /> } @else {
+        <div class="grid items-start gap-4 lg:grid-cols-2">
+          @for (o of ordonnances.data(); track o.id; let i = $index) { <app-ordonnance-card [appReveal]="i" [ordonnance]="o" /> } @empty {
+            <div class="card lg:col-span-2"><app-empty icon="medication" title="Aucune ordonnance" /></div>
+          }
+        </div>
+      }
+    }
+
+    <!-- ================================================================ care history -->
+    @case ('soins') {
+      @if (fiche.loading()) { <app-skeleton class="h-48" /> } @else if (fiche.error()) { <app-error [message]="fiche.error()!" (retry)="fiche.reload()" /> } @else {
+        <ol class="relative ml-2 border-l-2 border-line pl-8">
+          @for (s of f?.historiqueSoins ?? []; track $index; let i = $index) {
+            <li [appReveal]="i" class="relative pb-8 last:pb-0">
+              <span class="absolute top-1 -left-[41px] flex size-5 items-center justify-center rounded-full bg-primary ring-4 ring-bg"></span>
+              <p class="text-sm font-medium text-primary">{{ s.date | date: 'd MMMM y' }}</p>
+              <p class="mt-0.5 text-lg text-ink">{{ s.type }}</p>
+              <p class="text-sm text-ink-2">{{ s.medecin }}{{ s.notes ? ' — ' + s.notes : '' }}</p>
+            </li>
+          } @empty {
+            <li class="py-8 text-sm text-ink-3">Aucun soin enregistré dans le tableau de bord.</li>
+          }
+        </ol>
+      }
+    }
+
+    <!-- ================================================================ insurance (SOAP) -->
+    @case ('cnam') {
+      <div class="grid gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
+        <section class="card-soft flex flex-col gap-4 p-6">
+          <h2 class="flex items-center gap-2 text-base text-ink"><span aria-hidden="true" class="icon text-primary">verified_user</span>Droits CNAM</h2>
+          <p class="text-sm text-ink-2">Vignette <span class="font-mono text-ink">{{ p.numeroVignetteCNAM || 'non renseignée' }}</span></p>
+          @if (droits(); as d) {
+            <div class="rounded-2xl p-4" [class]="d.droitsValides ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger'">
+              <p class="flex items-center gap-2 text-lg"><span aria-hidden="true" class="icon">{{ d.droitsValides ? 'check_circle' : 'cancel' }}</span>{{ d.droitsValides ? 'Droits valides' : 'Droits non valides' }}</p>
+              <p class="mt-1 text-sm">{{ d.message }} · remboursement {{ d.tauxRemboursement }} %</p>
+            </div>
+          }
+          @if (droitsError()) { <p class="text-sm text-danger">{{ droitsError() }}</p> }
+          <button class="btn btn-filled self-start" [disabled]="droitsBusy()" (click)="verifierDroits()">
+            @if (droitsBusy()) { <app-spinner [size]="18" /> } @else { <span aria-hidden="true" class="icon text-[20px]!">fact_check</span> }Vérifier (SOAP)
+          </button>
+          <a routerLink="/console/cnam" [queryParams]="{ patient: p.id }" class="btn btn-text self-start">Émettre une feuille de soins</a>
+        </section>
+        <section class="card overflow-x-auto">
+          <h2 class="px-5 pt-5 text-base text-ink">Actes remboursés</h2>
+          @if (actes.loading()) { <app-skeleton class="m-5 h-24" /> } @else if (actes.error()) { <app-error class="m-5" title="Service SOAP indisponible" [message]="actes.error()!" (retry)="actes.reload()" /> } @else {
+            <table class="table mt-2">
+              <thead><tr><th>Feuille</th><th>Acte</th><th>Date</th><th>Médecin</th><th class="text-right">Montant</th><th class="text-right">Taux</th></tr></thead>
+              <tbody>
+                @for (a of actes.data(); track a.numeroFeuille) {
+                  <tr><td class="font-mono text-ink">{{ a.numeroFeuille }}</td><td>{{ a.codeActe }}</td><td>{{ a.dateActe | date: 'd MMM y' }}</td><td>{{ a.medecinId }}</td><td class="text-right">{{ a.montant | number: '1.3-3' }} DT</td><td class="text-right">{{ a.tauxRemboursement }} %</td></tr>
+                } @empty {
+                  <tr><td colspan="6" class="text-center text-ink-3">Aucun acte enregistré</td></tr>
+                }
+              </tbody>
+            </table>
+          }
+        </section>
+      </div>
+    }
+
+    <!-- ================================================================ emergencies -->
+    @case ('urgences') {
+      <div class="grid items-start gap-6 xl:grid-cols-2">
+        <section>
+          <h2 class="mb-3 text-lg text-ink">Ambulances</h2>
+          @if (ambulances.loading()) { <app-skeleton class="h-44" /> } @else if (ambulances.error()) { <app-error [message]="ambulances.error()!" (retry)="ambulances.reload()" /> } @else {
+            <div class="flex flex-col gap-3">
+              @for (a of ambulances.data(); track a.id) { <app-ambulance-card [item]="a" /> } @empty { <div class="card"><app-empty icon="ambulance" title="Aucune ambulance" /></div> }
+            </div>
+          }
+        </section>
+        <section>
+          <h2 class="mb-3 text-lg text-ink">Workflows orchestrateur</h2>
+          <div class="flex flex-col gap-2">
+            @for (w of workflows.data() ?? []; track w.id) {
+              <a routerLink="/console/interventions" [queryParams]="{ id: w.id }" class="card card-hover flex items-center gap-3 p-4">
+                <span aria-hidden="true" class="icon" [class.text-danger]="w.decision.action === 'AMBULANCE'">{{ w.decision.action === 'AMBULANCE' ? 'ambulance' : 'event_upcoming' }}</span>
+                <span class="min-w-0 flex-1"><span class="block font-mono text-sm text-ink">{{ w.id }}</span><span class="block truncate text-xs text-ink-3">{{ typeAlerte(w.alerte.type) }} · {{ w.debut | date: 'd MMM, HH:mm' }}</span></span>
+                <app-badge [tone]="STATUT_WORKFLOW[w.statut].tone">{{ STATUT_WORKFLOW[w.statut].label }}</app-badge>
+              </a>
+            } @empty {
+              <div class="card"><app-empty icon="account_tree" title="Aucun workflow" /></div>
+            }
+          </div>
+        </section>
+      </div>
+    }
+  }
+
+  <app-patient-form [(open)]="editOpen" [patient]="p" (saved)="onSaved($event)" />
+}
