@@ -1,5 +1,7 @@
 package tn.enicar.healthcare.portail.web;
 
+import tn.enicar.healthcare.portail.service.ForbiddenException;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -19,9 +21,18 @@ import java.util.List;
 public class RendezVousController {
 
     private final RendezVousService service;
+    private final AccessControl access;
 
-    public RendezVousController(RendezVousService service) {
+    public RendezVousController(RendezVousService service, AccessControl access) {
         this.service = service;
+        this.access = access;
+    }
+
+    /** Le rendez-vous doit appartenir a l'appelant (ou l'appelant est du personnel). */
+    private void requireOwner(Long id) {
+        if (!access.isStaff()) {
+            access.requirePatient(service.consulter(id).patientId());
+        }
     }
 
     // ------------------------------------------------------------------ Medecins
@@ -69,20 +80,23 @@ public class RendezVousController {
     public List<RendezVousDto> lister(@RequestParam(required = false) String patientId,
                                       @RequestParam(required = false) String medecinId,
                                       @RequestParam(required = false) Enums.StatutRendezVous statut) {
-        return service.lister(patientId, medecinId, statut);
+        return service.lister(access.restrictToOwnPatient(patientId), medecinId, statut);
     }
 
     @GetMapping("/rendez-vous/{id}")
     @Tag(name = "Rendez-vous")
     @Operation(summary = "Consulter un rendez-vous")
     public RendezVousDto consulter(@PathVariable Long id) {
-        return service.consulter(id);
+        RendezVousDto r = service.consulter(id);
+        access.requirePatient(r.patientId());
+        return r;
     }
 
     @PostMapping("/rendez-vous")
     @Tag(name = "Rendez-vous")
     @Operation(summary = "Prendre un rendez-vous sur un creneau disponible")
     public ResponseEntity<RendezVousDto> prendre(@Valid @RequestBody CreateRendezVousRequest req) {
+        access.requirePatient(req.patientId());
         RendezVousDto created = service.prendre(req);
         var location = ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}").buildAndExpand(created.id()).toUri();
         return ResponseEntity.created(location).body(created);
@@ -92,6 +106,11 @@ public class RendezVousController {
     @Tag(name = "Rendez-vous")
     @Operation(summary = "Modifier un rendez-vous (creneau, motif, type, statut, notes)")
     public RendezVousDto modifier(@PathVariable Long id, @Valid @RequestBody UpdateRendezVousRequest req) {
+        requireOwner(id);
+        if (req.statut() != null && !access.isStaff()) {
+            // un patient deplace ou annule (PATCH /annulation), il ne confirme ni ne cloture
+            throw new ForbiddenException("Seul le personnel medical peut changer le statut d'un rendez-vous");
+        }
         return service.modifier(id, req);
     }
 
@@ -99,6 +118,7 @@ public class RendezVousController {
     @Tag(name = "Rendez-vous")
     @Operation(summary = "Annuler un rendez-vous (le creneau redevient disponible)")
     public RendezVousDto annuler(@PathVariable Long id) {
+        requireOwner(id);
         return service.annuler(id);
     }
 
@@ -106,6 +126,7 @@ public class RendezVousController {
     @Tag(name = "Rendez-vous")
     @Operation(summary = "Supprimer un rendez-vous")
     public ResponseEntity<Void> supprimer(@PathVariable Long id) {
+        access.requireStaff();
         service.supprimer(id);
         return ResponseEntity.noContent().build();
     }

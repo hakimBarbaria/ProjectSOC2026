@@ -1,0 +1,191 @@
+@if (done(); as r) {
+  <!-- ================================================================ success -->
+  <div #success class="mx-auto flex max-w-lg flex-col items-center py-16 text-center">
+    <div data-ring class="flex size-24 items-center justify-center rounded-full bg-success-soft">
+      <svg width="48" height="48" viewBox="0 0 24 24" aria-hidden="true"><path data-check d="M5 12.5l4.5 4.5L19 7.5" fill="none" class="stroke-success" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="48" /></svg>
+    </div>
+    <h1 data-line class="mt-8 text-[32px] tracking-tight text-ink">{{ rescheduleId ? 'Rendez-vous déplacé' : 'Rendez-vous réservé' }}</h1>
+    <p data-line class="mt-2 text-ink-2">{{ r.patientNom }} · {{ r.motif }}</p>
+    <div data-line class="card-soft mt-8 w-full p-6 text-left">
+      <p class="text-sm font-medium text-primary">{{ r.creneau.debut | date: 'EEEE d MMMM y' }}</p>
+      <p class="mt-1 text-2xl text-ink">{{ r.creneau.debut | date: 'HH:mm' }} – {{ r.creneau.fin | date: 'HH:mm' }}</p>
+      <p class="mt-1 text-sm text-ink-2">Dr {{ r.creneau.medecin.prenom }} {{ r.creneau.medecin.nom }} · {{ r.creneau.medecin.specialite }} · {{ r.creneau.medecin.service }}</p>
+    </div>
+    <div data-line class="mt-8 flex flex-wrap justify-center gap-2">
+      <a class="btn btn-filled" [routerLink]="base">Voir les rendez-vous</a>
+      <button class="btn btn-outline" (click)="again()">Nouvelle réservation</button>
+    </div>
+  </div>
+} @else {
+  <app-page-header
+    [eyebrow]="rescheduleId ? 'Déplacer un rendez-vous' : undefined"
+    [title]="rescheduleId ? 'Choisir un nouveau créneau' : staff ? 'Nouveau rendez-vous' : 'Prendre rendez-vous'"
+    [subtitle]="original() ? original()!.motif + ' — actuellement le ' + (original()!.creneau.debut | date: 'd MMMM à HH:mm') : 'Filtrez par spécialité ou par médecin, puis choisissez un créneau libre.'">
+    <a class="btn btn-text" [routerLink]="base"><span aria-hidden="true" class="icon text-[20px]!">arrow_back</span>Retour</a>
+  </app-page-header>
+
+  @if (slots.error()) {
+    <app-error [message]="slots.error()!" (retry)="slots.reload()" />
+  } @else {
+    <div class="grid gap-8 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div class="min-w-0">
+        <!-- filters -->
+        <section class="flex flex-col gap-5">
+          <div>
+            <p class="mb-2.5 text-xs font-medium tracking-wide text-ink-3 uppercase">Spécialité</p>
+            <div class="flex flex-wrap gap-2">
+              <button class="chip" [attr.aria-pressed]="!specialite()" (click)="pickSpecialite(null)">
+                @if (!specialite()) { <span aria-hidden="true" class="icon text-[18px]!">check</span> }Toutes
+              </button>
+              @for (s of specialites(); track s) {
+                <button class="chip" [attr.aria-pressed]="specialite() === s" (click)="pickSpecialite(s)">
+                  @if (specialite() === s) { <span aria-hidden="true" class="icon text-[18px]!">check</span> }{{ s }}
+                </button>
+              }
+              @if (slots.loading()) {
+                @for (i of [1, 2, 3]; track i) { <app-skeleton class="h-8 w-28 rounded-lg!" /> }
+              }
+            </div>
+          </div>
+          <div>
+            <p class="mb-2.5 text-xs font-medium tracking-wide text-ink-3 uppercase">Médecin</p>
+            <div class="flex flex-wrap gap-2">
+              <button class="chip" [attr.aria-pressed]="!medecinId()" (click)="medecinId.set(null)">Tous</button>
+              @for (m of medecins(); track m.id) {
+                <button class="chip h-9! pl-1!" [attr.aria-pressed]="medecinId() === m.id" (click)="medecinId.set(medecinId() === m.id ? null : m.id)">
+                  <app-avatar [name]="m.prenom + ' ' + m.nom" [size]="26" />Dr {{ m.nom }}
+                </button>
+              }
+            </div>
+          </div>
+        </section>
+
+        <!-- days -->
+        <section class="mt-8">
+          <div class="mb-3 flex items-center justify-between gap-3">
+            <p class="text-xs font-medium tracking-wide text-ink-3 uppercase">Date</p>
+            @if (firstFree(); as f) {
+              <button class="btn btn-sm btn-text min-w-0" (click)="jumpToFirst()"><span aria-hidden="true" class="icon text-[18px]!">bolt</span><span class="truncate">Premier créneau : {{ f.debut | date: 'EEE d MMM, HH:mm' }}</span></button>
+            }
+          </div>
+          <div class="scroll-thin -mx-1 flex gap-2 overflow-x-auto overflow-y-hidden px-1 pt-1 pb-2">
+            @for (d of days(); track d.iso; let i = $index) {
+              <button [appReveal]="i" class="flex w-[68px] shrink-0 flex-col items-center gap-0.5 rounded-2xl border py-3 transition-colors disabled:opacity-35"
+                [disabled]="!d.count" [class.border-transparent]="day() === d.iso" [class.bg-primary]="day() === d.iso" [class.text-on-primary]="day() === d.iso"
+                [class.border-line]="day() !== d.iso" [class.hover:bg-surface-2]="day() !== d.iso" (click)="day.set(d.iso)">
+                <span class="text-[11px] font-medium uppercase opacity-80">{{ d.date | date: 'EEE' }}</span>
+                <span class="text-xl leading-tight">{{ d.date | date: 'd' }}</span>
+                <span class="text-[11px] opacity-80">{{ d.count ? d.count + ' libres' : '—' }}</span>
+              </button>
+            }
+          </div>
+        </section>
+
+        <!-- slots -->
+        <section class="mt-6 flex flex-col gap-4">
+          @if (slots.loading()) {
+            @for (i of [1, 2]; track i) { <app-skeleton class="h-36" /> }
+          } @else {
+            @for (g of groups(); track g.medecin.id; let gi = $index) {
+              <article [appReveal]="gi" class="card p-5">
+                <div class="flex items-center gap-3">
+                  <app-avatar [name]="g.medecin.prenom + ' ' + g.medecin.nom" [size]="44" />
+                  <div class="min-w-0">
+                    <p class="text-[15px] font-medium text-ink">Dr {{ g.medecin.prenom }} {{ g.medecin.nom }}</p>
+                    <p class="text-sm text-ink-3">{{ g.medecin.specialite }} · {{ g.medecin.service }}</p>
+                  </div>
+                </div>
+                @for (part of [{ label: 'Matin', list: g.matin }, { label: 'Après-midi', list: g.aprem }]; track part.label) {
+                  @if (part.list.length) {
+                    <p class="mt-5 mb-2 text-xs font-medium text-ink-3">{{ part.label }}</p>
+                    <div class="flex flex-wrap gap-2">
+                      @for (c of part.list; track c.id) {
+                        <button class="h-10 min-w-[76px] rounded-full border px-4 font-mono text-sm transition-all"
+                          [class.bg-primary]="selected()?.id === c.id" [class.text-on-primary]="selected()?.id === c.id" [class.border-transparent]="selected()?.id === c.id"
+                          [class.border-line-strong]="selected()?.id !== c.id" [class.text-primary]="selected()?.id !== c.id" [class.hover:bg-primary-soft]="selected()?.id !== c.id"
+                          [attr.aria-pressed]="selected()?.id === c.id" (click)="pick(c)">{{ c.debut | date: 'HH:mm' }}</button>
+                      }
+                    </div>
+                  }
+                }
+              </article>
+            } @empty {
+              <div class="card"><app-empty icon="event_busy" title="Aucun créneau libre" text="Essayez une autre spécialité, un autre médecin ou une autre date." /></div>
+            }
+          }
+        </section>
+      </div>
+
+      <!-- ================================================================ summary panel -->
+      <aside class="xl:sticky xl:top-20 xl:self-start">
+        <form #panel class="card-soft flex flex-col gap-5 p-6" (ngSubmit)="submit()">
+          <h2 class="text-lg text-ink">Récapitulatif</h2>
+
+          @if (staff) {
+            <div class="field">
+              <span class="label">Patient</span>
+              @if (selectedPatient(); as p) {
+                <div class="flex items-center gap-3 rounded-2xl bg-surface p-3 dark:bg-surface-3">
+                  <app-avatar [name]="p.prenom + ' ' + p.nom" [size]="36" />
+                  <div class="min-w-0 flex-1"><p class="truncate text-sm text-ink">{{ p.prenom }} {{ p.nom }}</p><p class="text-xs text-ink-3">{{ p.id }}</p></div>
+                  @if (!rescheduleId) { <button type="button" class="btn-icon size-8!" aria-label="Changer de patient" (click)="patientId.set(null)"><span aria-hidden="true" class="icon text-[18px]!">close</span></button> }
+                </div>
+              } @else {
+                <input class="input" placeholder="Rechercher un patient…" [value]="patientQuery()" (input)="patientQuery.set($any($event.target).value)" />
+                <div class="flex flex-col">
+                  @for (p of patientMatches(); track p.id) {
+                    <button type="button" class="flex items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-3" (click)="patientId.set(p.id)">
+                      <app-avatar [name]="p.prenom + ' ' + p.nom" [size]="28" /><span class="text-sm text-ink">{{ p.prenom }} {{ p.nom }}</span><span class="ml-auto font-mono text-xs text-ink-3">{{ p.id }}</span>
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          }
+
+          @if (selected(); as c) {
+            <div class="rounded-2xl bg-surface p-4 dark:bg-surface-3">
+              <p class="text-sm font-medium text-primary">{{ c.debut | date: 'EEEE d MMMM' }}</p>
+              <p class="mt-0.5 text-[28px] leading-tight text-ink">{{ c.debut | date: 'HH:mm' }} <span class="text-base text-ink-3">– {{ c.fin | date: 'HH:mm' }}</span></p>
+              <p class="mt-1 text-sm text-ink-2">Dr {{ c.medecin.prenom }} {{ c.medecin.nom }} · {{ c.medecin.specialite }}</p>
+            </div>
+          } @else {
+            <div class="flex items-center gap-3 rounded-2xl border border-dashed border-line-strong p-4 text-sm text-ink-3">
+              <span aria-hidden="true" class="icon">touch_app</span>Sélectionnez un créneau pour continuer.
+            </div>
+          }
+
+          <div class="field">
+            <label class="label" for="motif">Motif{{ rescheduleId ? '' : ' *' }}</label>
+            <input id="motif" name="motif" class="input" maxlength="255" placeholder="Ex. : contrôle tension, douleur thoracique…" [(ngModel)]="motif" />
+          </div>
+          <div class="field">
+            <span class="label">Type</span>
+            <div class="grid grid-cols-3 gap-2">
+              @for (t of types; track t.id) {
+                <button type="button" class="flex flex-col items-center gap-1 rounded-2xl border px-2 py-3 text-xs font-medium transition-colors"
+                  [class.border-primary]="type === t.id" [class.bg-primary-soft]="type === t.id" [class.text-on-primary-soft]="type === t.id"
+                  [class.border-line-strong]="type !== t.id" [class.text-ink-2]="type !== t.id" (click)="type = t.id">
+                  <span aria-hidden="true" class="icon text-[22px]!">{{ t.icon }}</span>{{ t.label }}
+                </button>
+              }
+            </div>
+          </div>
+          <div class="field">
+            <label class="label" for="notes">Notes (facultatif)</label>
+            <textarea id="notes" name="notes" class="input" rows="3" maxlength="1000" [(ngModel)]="notes"></textarea>
+          </div>
+
+          @if (formError()) {
+            <p class="flex items-start gap-2 text-sm text-danger" role="alert"><span aria-hidden="true" class="icon text-[18px]!">error</span>{{ formError() }}</p>
+          }
+
+          <button type="submit" class="btn btn-filled h-12" [disabled]="!selected() || submitting()">
+            @if (submitting()) { <app-spinner [size]="18" /> }
+            {{ rescheduleId ? 'Confirmer le nouveau créneau' : 'Confirmer la réservation' }}
+          </button>
+        </form>
+      </aside>
+    </div>
+  }
+}

@@ -1,0 +1,122 @@
+<app-patient-gate>
+  @if (ctx.patient(); as p) {
+    <section appReveal class="pt-4 pb-8">
+      <p class="text-sm font-medium text-primary">{{ today | date: 'EEEE d MMMM' }}</p>
+      <h1 class="mt-1 text-[34px] leading-tight tracking-tight text-ink sm:text-[44px]">{{ greeting }}, {{ p.prenom }}</h1>
+      <p class="mt-2 text-[15px] text-ink-2">Voici un aperçu de votre suivi médical.</p>
+    </section>
+
+    @if (activeEmergency(); as e) {
+      <a appReveal routerLink="/portail/urgences" class="mb-6 flex items-center gap-4 rounded-3xl bg-danger-soft p-5 text-danger">
+        <span class="flex size-12 shrink-0 items-center justify-center rounded-full bg-danger text-on-critical"><span aria-hidden="true" class="icon icon-fill">ambulance</span></span>
+        <div class="min-w-0 flex-1">
+          <p class="font-medium">Une ambulance est en route · {{ STATUT_AMBULANCE[e.statut].label }}</p>
+          <p class="text-sm opacity-90">Véhicule {{ e.vehicule }} · arrivée estimée {{ e.delaiEstimeMinutes }} min · {{ e.adresse }}</p>
+        </div>
+        <span aria-hidden="true" class="icon">chevron_right</span>
+      </a>
+    }
+
+    <div class="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
+      <!-- next appointment -->
+      <section [appReveal]="1" class="card-soft relative overflow-hidden p-6 sm:p-8">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-medium text-ink-2">Prochain rendez-vous</h2>
+          <a routerLink="/portail/rendez-vous" class="btn btn-sm btn-text">Tout voir</a>
+        </div>
+        @if (rdv.loading()) {
+          <app-skeleton class="mt-6 h-10 w-2/3" /><app-skeleton class="mt-3 h-5 w-1/2" />
+        } @else if (rdv.error()) {
+          <app-error class="mt-4" [message]="rdv.error()!" (retry)="rdv.reload()" />
+        } @else if (next(); as n) {
+          <div class="mt-5 flex flex-wrap items-end gap-x-6 gap-y-3">
+            <div class="flex flex-col items-center rounded-3xl bg-surface px-5 py-3 text-center dark:bg-surface-3">
+              <span class="text-xs font-medium tracking-wide text-primary uppercase">{{ n.creneau.debut | date: 'MMM' }}</span>
+              <span class="text-[40px] leading-none text-ink">{{ n.creneau.debut | date: 'd' }}</span>
+              <span class="text-xs text-ink-3">{{ n.creneau.debut | date: 'EEE' }}</span>
+            </div>
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-medium text-primary">{{ daysUntil(n.creneau.debut) }} · {{ n.creneau.debut | date: 'HH:mm' }} – {{ n.creneau.fin | date: 'HH:mm' }}</p>
+              <p class="mt-1 text-2xl leading-snug text-ink">{{ n.motif }}</p>
+              <p class="mt-1 text-sm text-ink-2">Dr {{ n.creneau.medecin.prenom }} {{ n.creneau.medecin.nom }} · {{ n.creneau.medecin.specialite }}</p>
+            </div>
+          </div>
+          <div class="mt-6 flex flex-wrap gap-2">
+            <app-badge [tone]="STATUT_RDV[n.statut].tone" [icon]="STATUT_RDV[n.statut].icon">{{ STATUT_RDV[n.statut].label }}</app-badge>
+            <app-badge [icon]="TYPE_RDV[n.type].icon">{{ TYPE_RDV[n.type].label }}</app-badge>
+            @if (upcoming().length > 1) {
+              <app-badge>+{{ upcoming().length - 1 }} autre(s) à venir</app-badge>
+            }
+          </div>
+        } @else {
+          <p class="mt-6 text-2xl text-ink">Aucun rendez-vous prévu</p>
+          <p class="mt-1 text-sm text-ink-2">Réservez une consultation en quelques secondes.</p>
+          <a routerLink="/portail/rendez-vous/nouveau" class="btn btn-filled mt-6"><span aria-hidden="true" class="icon text-[20px]!">add</span>Prendre rendez-vous</a>
+        }
+      </section>
+
+      <!-- prescriptions -->
+      <section [appReveal]="2" class="card p-6">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-medium text-ink-2">Traitements en cours</h2>
+          <a routerLink="/portail/ordonnances" class="btn btn-sm btn-text">Ordonnances</a>
+        </div>
+        @if (ordonnances.loading()) {
+          <app-skeleton class="mt-5 h-14" /><app-skeleton class="mt-2 h-14" />
+        } @else if (ordonnances.error()) {
+          <app-error class="mt-4" [message]="ordonnances.error()!" (retry)="ordonnances.reload()" />
+        } @else {
+          <ul class="mt-3 flex flex-col">
+            @for (o of ordonnances.data(); track o.id) {
+              @for (l of o.lignes; track l.medicament) {
+                <li class="flex items-center gap-4 border-b border-line py-3 last:border-0">
+                  <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-warn-soft text-warn"><span aria-hidden="true" class="icon text-[20px]!">pill</span></span>
+                  <div class="min-w-0 flex-1">
+                    <p class="truncate text-[15px] text-ink">{{ l.medicament }} <span class="text-ink-3">· {{ l.dosage }}</span></p>
+                    <p class="truncate text-sm text-ink-2">{{ l.posologie }}</p>
+                  </div>
+                </li>
+              }
+            } @empty {
+              <li class="py-8 text-center text-sm text-ink-3">Aucun traitement actif.</li>
+            }
+          </ul>
+        }
+      </section>
+    </div>
+
+    <!-- quick actions -->
+    <h2 class="mt-10 mb-4 text-lg text-ink">Accès rapide</h2>
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      @for (a of actions; track a.path; let i = $index) {
+        <a [appReveal]="i + 3" appLift [routerLink]="a.path" class="card card-hover group flex flex-col gap-6 p-5">
+          <span class="flex size-12 items-center justify-center rounded-2xl" [class]="a.tone"><span aria-hidden="true" class="icon">{{ a.icon }}</span></span>
+          <span>
+            <span class="flex items-center gap-1 text-base text-ink">{{ a.label }}<span aria-hidden="true" class="icon text-[18px]! text-ink-3 transition-transform group-hover:translate-x-1">arrow_forward</span></span>
+            <span class="mt-1 block text-sm text-ink-3">{{ a.text }}</span>
+          </span>
+        </a>
+      }
+    </div>
+
+    <!-- profile summary -->
+    <section appReveal class="card mt-10 grid gap-6 p-6 sm:grid-cols-4">
+      <div>
+        <p class="text-xs font-medium tracking-wide text-ink-3 uppercase">Dossier</p>
+        <p class="mt-1 font-mono text-[15px] text-ink">{{ p.id }}</p>
+      </div>
+      <div>
+        <p class="text-xs font-medium tracking-wide text-ink-3 uppercase">Groupe sanguin</p>
+        <p class="mt-1 text-[15px] text-ink">{{ p.groupeSanguin || '—' }}</p>
+      </div>
+      <div>
+        <p class="text-xs font-medium tracking-wide text-ink-3 uppercase">Allergies</p>
+        <p class="mt-1 text-[15px]" [class.text-danger]="p.allergies" [class.text-ink]="!p.allergies">{{ p.allergies || 'Aucune connue' }}</p>
+      </div>
+      <div>
+        <p class="text-xs font-medium tracking-wide text-ink-3 uppercase">Vignette CNAM</p>
+        <p class="mt-1 font-mono text-[15px] text-ink">{{ p.numeroVignetteCNAM || '—' }}</p>
+      </div>
+    </section>
+  }
+</app-patient-gate>

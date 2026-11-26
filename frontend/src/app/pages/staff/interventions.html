@@ -1,0 +1,202 @@
+<app-page-header title="Interventions d’urgence" subtitle="Workflows déclenchés par l’orchestrateur à partir des alertes de télémétrie, et suivi des ambulances.">
+  <button class="btn btn-danger" (click)="openDispatch()"><span aria-hidden="true" class="icon text-[20px]!">ambulance</span>Envoyer une ambulance</button>
+</app-page-header>
+
+<div class="tabs mb-6" role="tablist">
+  <button class="tab" role="tab" [class.is-active]="tab() === 'workflows'" [attr.aria-selected]="tab() === 'workflows'" (click)="setTab('workflows')">
+    <span aria-hidden="true" class="icon text-[20px]!">account_tree</span>Workflows orchestrateur<span class="text-xs text-ink-3">{{ runs.data()?.length ?? '' }}</span>
+  </button>
+  <button class="tab" role="tab" [class.is-active]="tab() === 'ambulances'" [attr.aria-selected]="tab() === 'ambulances'" (click)="setTab('ambulances')">
+    <span aria-hidden="true" class="icon text-[20px]!">ambulance</span>Ambulances
+    @if (activeAmbulances()) { <span class="rounded-full bg-danger px-1.5 text-[11px] text-on-critical">{{ activeAmbulances() }}</span> }
+  </button>
+</div>
+
+@if (tab() === 'workflows') {
+  @if (runs.loading()) {
+    <div class="grid gap-6 xl:grid-cols-[400px_1fr]"><app-skeleton class="h-96" /><app-skeleton class="h-96" /></div>
+  } @else if (runs.error()) {
+    <app-error title="Orchestrateur indisponible" [message]="runs.error()!" (retry)="runs.reload()" />
+  } @else if (!runs.data()?.length) {
+    <div class="card">
+      <app-empty icon="account_tree" title="Aucun workflow pour l’instant" text="Dès qu’une alerte HAUTE ou CRITIQUE est émise, l’orchestrateur consulte le dossier (REST), vérifie les droits CNAM (SOAP), envoie une ambulance ou réserve un créneau (REST), met à jour le tableau de bord (GraphQL) et acquitte l’alerte.">
+        <a routerLink="/console/surveillance" class="btn btn-tonal mt-2"><span aria-hidden="true" class="icon text-[20px]!">sensors</span>Simuler une alerte</a>
+      </app-empty>
+    </div>
+  } @else {
+    <div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      @for (s of [{ l: 'Workflows', v: stats().total, i: 'account_tree' }, { l: 'Ambulances envoyées', v: stats().ambulance, i: 'ambulance' }, { l: 'RDV d’urgence', v: stats().rdv, i: 'event_upcoming' }, { l: 'Partiels / échecs', v: stats().partial, i: 'rule' }]; track s.l; let i = $index) {
+        <div [appReveal]="i" class="rounded-2xl bg-surface-2 p-4"><p class="flex items-center gap-1.5 text-xs text-ink-3"><span aria-hidden="true" class="icon text-[16px]!">{{ s.i }}</span>{{ s.l }}</p><p class="mt-1 text-2xl text-ink">{{ s.v }}</p></div>
+      }
+    </div>
+
+    <div class="grid items-start gap-6 xl:grid-cols-[400px_minmax(0,1fr)]">
+      <!-- list -->
+      <ul class="flex flex-col gap-2">
+        @for (iv of runs.data(); track iv.id; let i = $index) {
+          <li [appReveal]="i">
+            <button class="flex w-full items-center gap-3 rounded-2xl border p-4 text-left transition-colors"
+              [class]="selected().id === iv.id ? 'border-transparent bg-primary-soft' : 'border-line hover:bg-surface-2'" (click)="select(iv)">
+              <span class="flex size-10 shrink-0 items-center justify-center rounded-full" [class]="iv.decision.action === 'AMBULANCE' ? 'bg-danger-soft text-danger' : 'bg-surface-3 text-primary'">
+                <span aria-hidden="true" class="icon text-[20px]!">{{ iv.decision.action === 'AMBULANCE' ? 'ambulance' : iv.statut === 'EN_COURS' ? 'progress_activity' : 'event_upcoming' }}</span>
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="flex items-center gap-2"><span class="font-mono text-sm text-ink">{{ iv.id }}</span><span class="text-xs text-ink-3">{{ iv.debut | date: 'd MMM, HH:mm:ss' }}</span></span>
+                <span class="block truncate text-sm text-ink-2">{{ iv.patientId }} · {{ typeAlerte(iv.alerte.type) }}</span>
+              </span>
+              <app-badge [tone]="STATUT_WORKFLOW[iv.statut].tone">{{ STATUT_WORKFLOW[iv.statut].label }}</app-badge>
+            </button>
+          </li>
+        }
+      </ul>
+
+      <!-- detail -->
+      @if (selected(); as iv) {
+        <article id="workflow-detail" class="card scroll-mt-20 overflow-hidden">
+          <header class="flex flex-wrap items-start gap-4 border-b border-line p-6">
+            <span class="flex size-12 items-center justify-center rounded-2xl" [class]="iv.alerte.priorite === 'CRITIQUE' ? 'bg-critical text-on-critical' : 'bg-danger-soft text-danger'">
+              <span aria-hidden="true" class="icon">{{ ALERTE_ICON[iv.alerte.type] || 'warning' }}</span>
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="font-mono text-sm text-ink-3">{{ iv.id }} · alerte {{ iv.alerteId }} · via {{ iv.source }}</p>
+              <h2 class="mt-1 text-[22px] leading-snug text-ink">{{ typeAlerte(iv.alerte.type) }} — {{ iv.patientId }}</h2>
+              <p class="mt-1 text-sm text-ink-2">{{ iv.alerte.message }}</p>
+            </div>
+            <div class="flex flex-col items-end gap-1.5">
+              <app-badge [tone]="STATUT_WORKFLOW[iv.statut].tone" [icon]="STATUT_WORKFLOW[iv.statut].icon">{{ STATUT_WORKFLOW[iv.statut].label }}</app-badge>
+              <app-badge [tone]="PRIORITE[iv.alerte.priorite].tone">{{ PRIORITE[iv.alerte.priorite].label }}</app-badge>
+            </div>
+          </header>
+
+          <!-- decision -->
+          <div class="grid gap-px bg-line sm:grid-cols-3">
+            <div class="bg-surface p-5">
+              <p class="text-xs text-ink-3">Décision</p>
+              <p class="mt-1 flex items-center gap-2 text-[15px] text-ink"><span aria-hidden="true" class="icon text-[20px]!" [class.text-danger]="iv.decision.action === 'AMBULANCE'">{{ iv.decision.action === 'AMBULANCE' ? 'ambulance' : 'event_upcoming' }}</span>{{ iv.decision.action === 'AMBULANCE' ? 'Envoi d’une ambulance' : iv.decision.action ? 'Créneau d’urgence' : '—' }}</p>
+            </div>
+            <div class="bg-surface p-5">
+              <p class="text-xs text-ink-3">Droits CNAM</p>
+              <p class="mt-1 text-[15px]" [class.text-success]="iv.decision.droitsCNAM === true" [class.text-danger]="iv.decision.droitsCNAM === false" [class.text-ink-3]="iv.decision.droitsCNAM == null">
+                {{ iv.decision.droitsCNAM === true ? 'Valides · ' + iv.decision.tauxRemboursement + ' %' : iv.decision.droitsCNAM === false ? 'Non valides (urgence maintenue)' : 'Non vérifiés' }}
+              </p>
+            </div>
+            <div class="bg-surface p-5">
+              <p class="text-xs text-ink-3">Durée totale</p>
+              <p class="mt-1 text-[15px] text-ink">{{ totalMs(iv) !== null ? totalMs(iv) + ' ms' : 'en cours…' }}</p>
+            </div>
+          </div>
+          @if (ref(iv).length) {
+            <div class="flex flex-wrap gap-2 border-t border-line px-6 py-3">
+              @for (r of ref(iv); track r[0]) { <span class="rounded-lg bg-surface-2 px-2.5 py-1 text-xs text-ink-2"><span class="text-ink-3">{{ r[0] }} :</span> {{ r[1] }}</span> }
+            </div>
+          }
+
+          <!-- timeline -->
+          <div class="border-t border-line p-6">
+            <h3 class="mb-4 text-sm font-medium text-ink-2">Étapes du workflow</h3>
+            <ol class="relative flex flex-col">
+              @for (e of iv.etapes; track $index; let i = $index; let last = $last) {
+                <li [appReveal]="i" class="relative flex gap-4 pb-6 last:pb-0">
+                  @if (!last) { <span class="absolute top-9 bottom-0 left-[17px] w-0.5 rounded-full" [class]="e.statut === 'OK' ? 'bg-primary/40' : 'bg-line'"></span> }
+                  <span class="relative z-10 flex size-9 shrink-0 items-center justify-center rounded-full"
+                    [class]="e.statut === 'OK' ? 'bg-primary text-on-primary' : e.statut === 'ECHEC' ? 'bg-danger text-on-critical' : 'bg-surface-3 text-ink-2'">
+                    @if (e.statut === 'EN_COURS') { <app-spinner [size]="16" /> } @else { <span aria-hidden="true" class="icon text-[18px]!">{{ e.statut === 'OK' ? 'check' : 'close' }}</span> }
+                  </span>
+                  <div class="min-w-0 flex-1 pt-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-[15px] text-ink">{{ e.nom }}</span>
+                      <span class="rounded-md px-2 py-0.5 font-mono text-[11px] font-medium" [class]="protocoleTone(e.protocole)">{{ e.protocole }}</span>
+                      @if (e.dureeMs !== undefined) { <span class="text-xs text-ink-3">{{ e.dureeMs }} ms</span> }
+                    </div>
+                    @if (e.erreur) { <p class="mt-1 rounded-lg bg-danger-soft/60 px-3 py-2 font-mono text-xs break-words text-danger">{{ e.erreur }}</p> }
+                  </div>
+                </li>
+              }
+            </ol>
+          </div>
+
+          @if (iv.alertesLiees.length) {
+            <div class="border-t border-line p-6">
+              <h3 class="mb-3 text-sm font-medium text-ink-2">Alertes rattachées ({{ iv.alertesLiees.length }})</h3>
+              <div class="flex flex-wrap gap-2">
+                @for (a of iv.alertesLiees; track a.id) { <app-badge [tone]="PRIORITE[a.priorite].tone">{{ typeAlerte(a.type) }} · {{ a.id }}</app-badge> }
+              </div>
+            </div>
+          }
+
+          <div class="flex flex-wrap items-center gap-2 border-t border-line px-6 py-4">
+            <a class="btn btn-sm btn-outline" [routerLink]="['/console/patients', iv.patientId]"><span aria-hidden="true" class="icon text-[18px]!">folder_shared</span>Dossier patient</a>
+            <button class="btn btn-sm btn-text" (click)="showRaw.set(!showRaw())"><span aria-hidden="true" class="icon text-[18px]!">data_object</span>{{ showRaw() ? 'Masquer' : 'Voir' }} le JSON</button>
+          </div>
+          @if (showRaw()) {
+            <pre class="scroll-thin max-h-96 overflow-auto border-t border-line bg-surface-2 p-5 font-mono text-xs text-ink-2">{{ iv | json }}</pre>
+          }
+        </article>
+      }
+    </div>
+  }
+} @else {
+  <!-- ================================================================ ambulances -->
+  <div class="mb-5 flex gap-2">
+    <button class="chip" [attr.aria-pressed]="ambFilter() === 'actives'" (click)="ambFilter.set('actives')">En cours <span class="text-ink-3">{{ activeAmbulances() }}</span></button>
+    <button class="chip" [attr.aria-pressed]="ambFilter() === 'toutes'" (click)="ambFilter.set('toutes')">Toutes <span class="text-ink-3">{{ ambulances.data()?.length ?? 0 }}</span></button>
+  </div>
+  @if (ambulances.loading()) {
+    <div class="grid gap-4 lg:grid-cols-2"><app-skeleton class="h-52" /><app-skeleton class="h-52" /></div>
+  } @else if (ambulances.error()) {
+    <app-error [message]="ambulances.error()!" (retry)="ambulances.reload()" />
+  } @else {
+    <div class="grid items-start gap-4 lg:grid-cols-2">
+      @for (a of shownAmbulances(); track a.id; let i = $index) {
+        <app-ambulance-card [appReveal]="i" [item]="a">
+          <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+            <a class="mr-auto text-sm text-ink-2 hover:text-primary" [routerLink]="['/console/patients', a.patientId]"><span aria-hidden="true" class="icon mr-1 align-[-5px] text-[18px]!">person</span>{{ a.patientNom }}</a>
+            @if (next(a); as n) {
+              <button class="btn btn-sm btn-filled" [disabled]="updating() === a.id" (click)="setStatus(a, n)">
+                @if (updating() === a.id) { <app-spinner [size]="14" /> } @else { <span aria-hidden="true" class="icon text-[18px]!">{{ STATUT_AMBULANCE[n].icon }}</span> }{{ STATUT_AMBULANCE[n].label }}
+              </button>
+              <button class="btn btn-sm btn-text text-danger!" [disabled]="updating() === a.id" (click)="setStatus(a, 'ANNULEE')">Annuler</button>
+            }
+          </div>
+        </app-ambulance-card>
+      } @empty {
+        <div class="card lg:col-span-2"><app-empty icon="ambulance" title="Aucune ambulance en cours" /></div>
+      }
+    </div>
+  }
+}
+
+<!-- ================================================================ manual dispatch -->
+<app-dialog [(open)]="dispatchOpen" title="Envoyer une ambulance" icon="ambulance" subtitle="Déclenche une intervention immédiate (REST /api/urgences/ambulances).">
+  <form class="flex flex-col gap-4 pb-2" (ngSubmit)="submitDispatch()" id="dispatch-form">
+    <div class="field">
+      <label class="label" for="dp">Patient *</label>
+      <select id="dp" name="dp" class="input" [(ngModel)]="dispatch.patientId">
+        <option value="" disabled>Choisir un patient…</option>
+        @for (p of patients.data() ?? []; track p.id) { <option [value]="p.id">{{ p.prenom }} {{ p.nom }} · {{ p.id }}</option> }
+      </select>
+    </div>
+    <div class="field">
+      <label class="label" for="dm">Motif *</label>
+      <input id="dm" name="dm" class="input" maxlength="255" placeholder="Ex. : douleur thoracique, malaise…" [(ngModel)]="dispatch.motif" />
+    </div>
+    <div class="field">
+      <span class="label">Priorité</span>
+      <div class="flex flex-wrap gap-2">
+        @for (p of ['CRITIQUE', 'HAUTE', 'MOYENNE', 'BASSE']; track p) {
+          <button type="button" class="chip" [attr.aria-pressed]="dispatch.priorite === p" (click)="dispatch.priorite = $any(p)">{{ PRIORITE[p].label }}</button>
+        }
+      </div>
+    </div>
+    <div class="field">
+      <label class="label" for="da">Adresse d’intervention</label>
+      <input id="da" name="da" class="input" placeholder="Par défaut : adresse du patient" [(ngModel)]="dispatch.adresse" />
+    </div>
+  </form>
+  <ng-container actions>
+    <button class="btn btn-text" (click)="dispatchOpen.set(false)">Annuler</button>
+    <button class="btn btn-filled" type="submit" form="dispatch-form" [disabled]="dispatching()">
+      @if (dispatching()) { <app-spinner [size]="18" /> }Dépêcher
+    </button>
+  </ng-container>
+</app-dialog>
