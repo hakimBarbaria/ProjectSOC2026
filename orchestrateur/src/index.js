@@ -3,6 +3,7 @@ import cors from "cors";
 import { config } from "./config.js";
 import { abonnerAuxAlertes } from "./grpc.js";
 import { liste, trouver, traiterAlerte } from "./workflow.js";
+import { registerWithEureka } from "./eureka.js";
 
 const app = express();
 app.use(cors());
@@ -34,3 +35,11 @@ app.get("/api/interventions/:id", (req, res) => {
 
 app.listen(config.port, () => console.log(`Orchestrateur pret sur http://localhost:${config.port}`));
 abonnerAuxAlertes((alerte, source) => traiterAlerte(alerte, source));
+
+const deregister = registerWithEureka({ app: "orchestrateur", port: config.port });
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, async () => {
+    await deregister();
+    process.exit(0);
+  });
+}
