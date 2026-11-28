@@ -1,0 +1,386 @@
+import 'package:flutter/material.dart';
+
+import '../../services/api_client.dart';
+import '../../theme.dart';
+import '../../widgets.dart';
+
+Color _statutColor(String? s) {
+  switch (s) {
+    case 'CONFIRME':
+      return AppColors.success;
+    case 'PLANIFIE':
+      return AppColors.info;
+    case 'ANNULE':
+      return AppColors.danger;
+    default:
+      return AppColors.textMuted;
+  }
+}
+
+String _statutLabel(String? s) {
+  switch (s) {
+    case 'CONFIRME':
+      return 'Confirmé';
+    case 'PLANIFIE':
+      return 'Planifié';
+    case 'ANNULE':
+      return 'Annulé';
+    case 'TERMINE':
+      return 'Terminé';
+    default:
+      return humanize(s);
+  }
+}
+
+/// My appointments (REST) + booking and cancellation.
+class RendezVousScreen extends StatefulWidget {
+  const RendezVousScreen({super.key});
+
+  @override
+  State<RendezVousScreen> createState() => _RendezVousScreenState();
+}
+
+class _RendezVousScreenState extends State<RendezVousScreen> {
+  final ApiClient _api = ApiClient.instance;
+  late Future<Json?> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  /// {'patientId': ..., 'rdv': [...]} or null if no patient is linked to this account
+  Future<Json?> _load() async {
+    final p = await _api.monProfil();
+    if (p == null) return null;
+    final id = p['id'] as String;
+    final rdv = await _api.rendezVous(id);
+    rdv.sort(
+      (a, b) => '${(b['creneau'] as Map?)?['debut']}'.compareTo(
+        '${(a['creneau'] as Map?)?['debut']}',
+      ),
+    );
+    return {'patientId': id, 'rdv': rdv};
+  }
+
+  void _reload() => setState(() => _future = _load());
+
+  Future<void> _annuler(Json rdv) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Annuler le rendez-vous ?'),
+        content: const Text('Le créneau sera libéré pour d’autres patients.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Non'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Oui, annuler'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await _api.annulerRendezVous(rdv['id'] as int);
+      _reload();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorText(e))));
+    }
+  }
+
+  Future<void> _reserver(String patientId) async {
+    final done = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => BookingScreen(patientId: patientId)),
+    );
+    if (done == true) _reload();
+  }
+
+  Widget _card(Json r) {
+    final c = (r['creneau'] as Map?) ?? {};
+    final m = (c['medecin'] as Map?) ?? {};
+    final statut = r['statut'] as String?;
+    final actif = statut == 'PLANIFIE' || statut == 'CONFIRME';
+    final color = _statutColor(statut);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DateBlock(
+                c['debut'],
+                color: actif ? AppColors.primary : AppColors.textMuted,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Dr ${m['prenom'] ?? ''} ${m['nom'] ?? ''}',
+                            style: AppText.title,
+                          ),
+                        ),
+                        Pill(_statutLabel(statut), color: color),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text('${m['specialite'] ?? ''}', style: AppText.muted),
+                    const SizedBox(height: 6),
+                    Text('${r['motif'] ?? ''}', style: AppText.body),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (actif) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => _annuler(r),
+                style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                icon: const Icon(Icons.event_busy_rounded, size: 18),
+                label: const Text('Annuler'),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureView<Json?>(
+      future: _future,
+      onRetry: _reload,
+      builder: (context, data) {
+        if (data == null) {
+          return const EmptyState(
+            icon: Icons.person_search_outlined,
+            title: 'Aucun dossier patient lié',
+            subtitle:
+                'Votre adresse e-mail ne correspond à aucun dossier patient.',
+          );
+        }
+        final patientId = data['patientId'] as String;
+        final rdv = (data['rdv'] as List).cast<Json>();
+        final actifs = rdv.where(
+          (r) => r['statut'] == 'PLANIFIE' || r['statut'] == 'CONFIRME',
+        );
+        final autres = rdv.where(
+          (r) => !(r['statut'] == 'PLANIFIE' || r['statut'] == 'CONFIRME'),
+        );
+
+        return Scaffold(
+          backgroundColor: Colors.transparent,
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: () => _reserver(patientId),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Prendre rendez-vous'),
+          ),
+          body: rdv.isEmpty
+              ? const EmptyState(
+                  icon: Icons.event_available_outlined,
+                  title: 'Aucun rendez-vous',
+                  subtitle: 'Prenez votre premier rendez-vous avec le bouton ci-dessous.',
+                )
+              : RefreshIndicator(
+                  onRefresh: () async => _reload(),
+                  child: ListView(
+                    padding: const EdgeInsets.only(bottom: 96),
+                    children: [
+                      if (actifs.isNotEmpty) const SectionTitle('À venir'),
+                      for (final r in actifs) _card(r),
+                      if (autres.isNotEmpty) const SectionTitle('Historique'),
+                      for (final r in autres) _card(r),
+                    ],
+                  ),
+                ),
+        );
+      },
+    );
+  }
+}
+
+class BookingScreen extends StatefulWidget {
+  const BookingScreen({super.key, required this.patientId});
+  final String patientId;
+
+  @override
+  State<BookingScreen> createState() => _BookingScreenState();
+}
+
+class _BookingScreenState extends State<BookingScreen> {
+  final ApiClient _api = ApiClient.instance;
+  late Future<List<String>> _specs;
+  String? _spec;
+  Future<List<Json>>? _slots;
+
+  @override
+  void initState() {
+    super.initState();
+    _specs = _api.specialites();
+  }
+
+  Future<void> _book(Json slot) async {
+    final ctrl = TextEditingController(text: 'Consultation');
+    final medecin = (slot['medecin'] as Map?) ?? {};
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Confirmer le rendez-vous'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${fmtDateTime(slot['debut'])}\nDr ${medecin['prenom'] ?? ''} ${medecin['nom'] ?? ''}',
+              style: AppText.body.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: ctrl,
+              decoration: fieldDecoration(label: 'Motif'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Confirmer'),
+          ),
+        ],
+      ),
+    );
+    final motif = ctrl.text.trim().isEmpty ? 'Consultation' : ctrl.text.trim();
+    ctrl.dispose();
+    if (ok != true) return;
+    try {
+      await _api.prendreRendezVous(
+        patientId: widget.patientId,
+        creneauId: slot['id'] as int,
+        motif: motif,
+      );
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorText(e))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: simpleAppBar('Prendre rendez-vous'),
+      body: FutureView<List<String>>(
+        future: _specs,
+        onRetry: () => setState(() => _specs = _api.specialites()),
+        builder: (context, specs) => Column(
+          children: [
+            Container(
+              color: Colors.white,
+              padding: const EdgeInsets.all(16),
+              child: DropdownButtonFormField<String>(
+                decoration: fieldDecoration(
+                  label: 'Spécialité',
+                  icon: Icons.local_hospital_outlined,
+                ),
+                items: [
+                  for (final s in specs)
+                    DropdownMenuItem(value: s, child: Text(s)),
+                ],
+                onChanged: (v) {
+                  if (v == null) return;
+                  setState(() {
+                    _spec = v;
+                    _slots = _api.creneaux(v);
+                  });
+                },
+              ),
+            ),
+            const Divider(height: 1, color: AppColors.border),
+            Expanded(
+              child: _slots == null
+                  ? const EmptyState(
+                      icon: Icons.touch_app_outlined,
+                      title: 'Choisissez une spécialité',
+                      subtitle: 'Les prochains créneaux disponibles s’afficheront ici.',
+                    )
+                  : FutureView<List<Json>>(
+                      future: _slots!,
+                      onRetry: () =>
+                          setState(() => _slots = _api.creneaux(_spec!)),
+                      builder: (context, slots) {
+                        if (slots.isEmpty) {
+                          return const EmptyState(
+                            icon: Icons.event_busy_outlined,
+                            title: 'Aucun créneau disponible',
+                          );
+                        }
+                        return ListView.builder(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          itemCount: slots.length,
+                          itemBuilder: (context, i) {
+                            final s = slots[i];
+                            final m = (s['medecin'] as Map?) ?? {};
+                            return AppCard(
+                              onTap: () => _book(s),
+                              child: Row(
+                                children: [
+                                  DateBlock(s['debut']),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Dr ${m['prenom'] ?? ''} ${m['nom'] ?? ''}',
+                                          style: AppText.title,
+                                        ),
+                                        Text(
+                                          '${m['specialite'] ?? ''}',
+                                          style: AppText.muted,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
