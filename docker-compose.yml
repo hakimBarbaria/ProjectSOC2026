@@ -1,4 +1,25 @@
 services:
+  # ---------------------------------------------------------------- infrastructure
+  config-server:
+    build: ./config-server
+    restart: unless-stopped
+    ports:
+      - "8888:8888"     # http://localhost:8888/appGateway/docker
+    environment:
+      CONFIG_REPO: file:/config/
+    volumes:
+      - ./config-repo:/config:ro
+    healthcheck:
+      test:
+        - "CMD"
+        - "bash"
+        - "-c"
+        - "exec 3<>/dev/tcp/127.0.0.1/8888 && printf 'GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q 'UP' <&3; exec 3<&-"
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
   eureka-server:
     build: ./eureka-server
     restart: unless-stopped
@@ -19,24 +40,58 @@ services:
     volumes:
       - ./keycloak/realm-healthcare.json:/opt/keycloak/data/import/realm-healthcare.json:ro
 
+  # ---------------------------------------------------------------- Spring services (config clients)
   soap-service:
     build: ./PatientSOA
     restart: unless-stopped
     environment:
-      EUREKA_URL: http://eureka-server:8761/eureka
-      INSTANCE_HOST: soap-service
+      SPRING_PROFILES_ACTIVE: docker
+      CONFIG_SERVER_URL: http://config-server:8888
     depends_on:
-      - eureka-server
+      config-server:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
 
   portail-rest:
     build: ./portail-rest
     restart: unless-stopped
     environment:
-      EUREKA_URL: http://eureka-server:8761/eureka
-      INSTANCE_HOST: portail-rest
+      SPRING_PROFILES_ACTIVE: docker
+      CONFIG_SERVER_URL: http://config-server:8888
     depends_on:
-      - eureka-server
+      config-server:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
 
+  gateway:
+    build: ./appGateway
+    restart: unless-stopped
+    ports:
+      - "8080:8080"     # the ONLY public entry point
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      CONFIG_SERVER_URL: http://config-server:8888
+    depends_on:
+      config-server:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      keycloak:
+        condition: service_started
+      soap-service:
+        condition: service_started
+      portail-rest:
+        condition: service_started
+      graphql:
+        condition: service_started
+      telemetrie:
+        condition: service_started
+      orchestrateur:
+        condition: service_started
+
+  # ---------------------------------------------------------------- Node services (environment variables)
   graphql:
     build: ./dashboard-graphql
     restart: unless-stopped
@@ -75,22 +130,12 @@ services:
       - graphql
       - telemetrie
 
-  gateway:
-    build: ./appGateway
+  # ---------------------------------------------------------------- frontend
+  frontend:
+    build: ./frontend
     restart: unless-stopped
     ports:
-      - "8080:8080"     # the ONLY public entry point
-    environment:
-      # No more fixed service URLs: the gateway asks Eureka (lb://service-name)
-      EUREKA_URL: http://eureka-server:8761/eureka
-      INSTANCE_HOST: gateway
-      KEYCLOAK_ISSUER: http://localhost:8180/realms/healthcare
-      KEYCLOAK_JWK_URI: http://keycloak:8080/realms/healthcare/protocol/openid-connect/certs
+      - "3000:80"     # change container port on the right (e.g. "3000:80") if your app listens on 80 inside the container
     depends_on:
-      - eureka-server
+      - gateway
       - keycloak
-      - soap-service
-      - portail-rest
-      - graphql
-      - telemetrie
-      - orchestrateur
