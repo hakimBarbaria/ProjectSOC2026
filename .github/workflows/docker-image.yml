@@ -7,12 +7,24 @@ on:
     branches: [ "main" ]
 
 jobs:
-
   build:
-
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { dir: config-server,     name: config-server }
+          - { dir: eureka-server,     name: eureka-server }
+          - { dir: PatientSOA,        name: soap-service }
+          - { dir: portail-rest,      name: portail-rest }
+          - { dir: appGateway,        name: gateway }
+          - { dir: dashboard-graphql, name: graphql }
+          - { dir: telemetrie-grpc,   name: telemetrie }
+          - { dir: orchestrateur,     name: orchestrateur }
+          - { dir: frontend,          name: frontend }
 
     steps:
-    - uses: actions/checkout@v4
-    - name: Build the Docker image
-      run: docker build . --file Dockerfile --tag my-image-name:$(date +%s)
+      - uses: actions/checkout@v4
+
+      - name: Build ${{ matrix.name }}
+        run: docker build ./${{ matrix.dir }} --tag soc-${{ matrix.name }}:${{ github.sha }}
