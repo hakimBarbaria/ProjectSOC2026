@@ -1,0 +1,11 @@
+# <build directory> <image name>   (read by the Jenkinsfile and ci/build-images.sh)
+# The image is pushed as ${IMAGE_PREFIX}soc-<image name>:${IMAGE_TAG}; k8s/*.yaml use the same names.
+config-server      config-server
+eureka-server      eureka-server
+PatientSOA         soap-service
+portail-rest       portail-rest
+appGateway         gateway
+dashboard-graphql  graphql
+telemetrie-grpc    telemetrie
+orchestrateur      orchestrateur
+frontend           frontend
