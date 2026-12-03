@@ -1,0 +1,24 @@
+# Local Jenkins for the CI/CD pipeline.
+#   docker compose -f jenkins/docker-compose.yml up -d --build
+#   -> http://localhost:8090   (8080 is the API gateway's port)
+services:
+  jenkins:
+    build: .
+    image: soc-jenkins
+    container_name: soc-jenkins
+    restart: unless-stopped
+    # root so the Docker CLI can use the host engine's socket. Fine on a dev machine;
+    # on a shared server use a dedicated agent instead.
+    user: root
+    ports:
+      - "8090:8080"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+    extra_hosts:
+      # Docker Desktop's kubeconfig points to https://kubernetes.docker.internal:6443:
+      # make that name reach the host from inside the container
+      - "kubernetes.docker.internal:host-gateway"
+
+volumes:
+  jenkins_home:

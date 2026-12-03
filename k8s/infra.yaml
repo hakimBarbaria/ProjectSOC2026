@@ -1,0 +1,188 @@
+# Infrastructure: Config Server, Eureka, Keycloak.
+# Service names match docker-compose, so config-repo/*-docker.properties
+# and frontend/nginx.conf work unchanged inside the cluster.
+# __IMAGE_PREFIX__, __IMAGE_TAG__, __CONFIG_HASH__ and __REALM_HASH__ are filled in by k8s/deploy.sh.
+
+# ------------------------------------------------------------------ config-server
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: config-server
+  labels: { app: config-server, part-of: soc-healthcare }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: config-server }
+  template:
+    metadata:
+      labels: { app: config-server, part-of: soc-healthcare }
+      annotations:
+        # Changes whenever config-repo/ changes -> the pod restarts with the new files
+        checksum/config-repo: "__CONFIG_HASH__"
+    spec:
+      containers:
+        - name: config-server
+          image: __IMAGE_PREFIX__soc-config-server:__IMAGE_TAG__
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8888
+          env:
+            - name: CONFIG_REPO
+              value: file:/config/
+            - name: JAVA_TOOL_OPTIONS
+              value: -XX:MaxRAMPercentage=75
+          volumeMounts:
+            - name: config-repo
+              mountPath: /config
+              readOnly: true
+          startupProbe:
+            httpGet: { path: /actuator/health, port: 8888 }
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: { path: /actuator/health, port: 8888 }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health, port: 8888 }
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }
+      volumes:
+        - name: config-repo
+          configMap:
+            name: config-repo
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: config-server
+  labels: { app: config-server, part-of: soc-healthcare }
+spec:
+  selector: { app: config-server }
+  ports:
+    - name: http
+      port: 8888
+      targetPort: 8888
+---
+# ------------------------------------------------------------------ eureka-server
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eureka-server
+  labels: { app: eureka-server, part-of: soc-healthcare }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: eureka-server }
+  template:
+    metadata:
+      labels: { app: eureka-server, part-of: soc-healthcare }
+    spec:
+      containers:
+        - name: eureka-server
+          image: __IMAGE_PREFIX__soc-eureka-server:__IMAGE_TAG__
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8761
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: -XX:MaxRAMPercentage=75
+          # No actuator in eureka-server: the dashboard page is the health signal
+          startupProbe:
+            tcpSocket: { port: 8761 }
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: { path: /, port: 8761 }
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: { port: 8761 }
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: eureka-server
+  labels: { app: eureka-server, part-of: soc-healthcare }
+spec:
+  selector: { app: eureka-server }
+  ports:
+    - name: http
+      port: 8761
+      targetPort: 8761
+---
+# ------------------------------------------------------------------ keycloak
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  labels: { app: keycloak, part-of: soc-healthcare }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: keycloak }
+  template:
+    metadata:
+      labels: { app: keycloak, part-of: soc-healthcare }
+      annotations:
+        checksum/realm: "__REALM_HASH__"
+    spec:
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.0.7
+          args: ["start-dev", "--import-realm"]
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9000
+          env:
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              valueFrom: { secretKeyRef: { name: keycloak-admin, key: username } }
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: keycloak-admin, key: password } }
+            # Same issuer as docker-compose: tokens carry iss=http://localhost:8180/realms/healthcare,
+            # which is what the gateway expects (KEYCLOAK_ISSUER default).
+            - name: KC_HOSTNAME
+              value: http://localhost:8180
+            - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
+              value: "true"
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+          volumeMounts:
+            - name: realm
+              mountPath: /opt/keycloak/data/import
+              readOnly: true
+          startupProbe:
+            httpGet: { path: /health/started, port: 9000 }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /health/ready, port: 9000 }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health/live, port: 9000 }
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 200m, memory: 512Mi }
+            limits: { memory: 1Gi }
+      volumes:
+        - name: realm
+          configMap:
+            name: keycloak-realm
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  labels: { app: keycloak, part-of: soc-healthcare }
+spec:
+  selector: { app: keycloak }
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
