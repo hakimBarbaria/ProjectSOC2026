@@ -31,11 +31,12 @@ public class PatientService {
     private final AtomicInteger seq = new AtomicInteger(1000);
 
     public boolean droitsValides(String patientId, String vignette) {
-        return vignette != null && vignette.equals(assures.get(patientId));
+        // Map.of(...) throws on null keys: guard so a missing field gives "droits invalides", not a SOAP fault
+        return patientId != null && vignette != null && vignette.equals(assures.get(patientId));
     }
 
     public int getTaux(String codeActe) {
-        return tauxParActe.getOrDefault(codeActe, 0);
+        return codeActe == null ? 0 : tauxParActe.getOrDefault(codeActe, 0);
     }
 
     public Acte enregistrerActe(String patientId, String medecinId, String codeActe,
@@ -57,6 +58,6 @@ public class PatientService {
     }
 
     public List<Acte> getHistorique(String patientId) {
-        return historique.getOrDefault(patientId, List.of());
+        return patientId == null ? List.of() : historique.getOrDefault(patientId, List.of());
     }
 }
