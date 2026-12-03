@@ -21,7 +21,6 @@ class HealthcareApp extends StatelessWidget {
     title: 'Smart Healthcare',
     debugShowCheckedModeBanner: false,
     theme: buildTheme(),
-    // Splash while restoring, then login or home depending on the session
     home: ListenableBuilder(
       listenable: AuthService.instance,
       builder: (context, _) {
