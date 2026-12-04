@@ -35,8 +35,8 @@ class AuthService extends ChangeNotifier {
   bool _ready = false;
   bool get isReady => _ready;
 
-  /// Web test mode: flutter_appauth has no web implementation, so the web build logs in with
-  /// username/password (Keycloak "direct access grant"). Never use this in production.
+  /// The app logs in with the username/password typed by the user (Keycloak "direct access
+  /// grant"), so no browser is opened.
   bool _passwordMode = false;
   static final Uri _tokenUri = Uri.parse(
     '${AppConfig.keycloakIssuer}/protocol/openid-connect/token',
@@ -84,7 +84,7 @@ class AuthService extends ChangeNotifier {
           _tokenUri,
           body: {
             'grant_type': 'password',
-            'client_id': AppConfig.webClientId,
+            'client_id': AppConfig.passwordClientId,
             'username': username,
             'password': password,
             'scope': 'openid profile email',
@@ -139,7 +139,7 @@ class AuthService extends ChangeNotifier {
               _tokenUri,
               body: {
                 'grant_type': 'refresh_token',
-                'client_id': AppConfig.webClientId,
+                'client_id': AppConfig.passwordClientId,
                 'refresh_token': refresh,
               },
             )

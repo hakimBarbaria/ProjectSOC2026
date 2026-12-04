@@ -1,7 +1,6 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../services/api_client.dart' show errorText;
 import '../services/auth_service.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -14,11 +13,8 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  // Web TEST mode only: prefilled with the demo doctor account
-  final TextEditingController _user = TextEditingController(
-    text: 'dr.trabelsi',
-  );
-  final TextEditingController _pass = TextEditingController(text: 'medecin123');
+  final TextEditingController _user = TextEditingController();
+  final TextEditingController _pass = TextEditingController();
   bool _busy = false;
   bool _obscure = true;
   String? _error;
@@ -31,30 +27,21 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _login() async {
+    final user = _user.text.trim();
+    final pass = _pass.text;
+    if (user.isEmpty || pass.isEmpty) {
+      setState(() => _error = 'Saisissez votre nom d’utilisateur et mot de passe');
+      return;
+    }
+    FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      if (kIsWeb) {
-        await AuthService.instance.loginWithPassword(
-          _user.text.trim(),
-          _pass.text,
-        );
-      } else {
-        await AuthService.instance.login();
-      }
-    } on PlatformException catch (e) {
-      if (mounted) {
-        setState(
-          () => _error =
-              'Connexion annulée ou impossible. '
-              'Vérifiez Keycloak (port 8180) et adb reverse. (${e.code})',
-        );
-      }
+      await AuthService.instance.loginWithPassword(user, pass);
     } catch (e) {
-      if (mounted)
-        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _error = errorText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -143,10 +130,12 @@ class _LoginScreenState extends State<LoginScreen> {
                             style: AppText.muted,
                           ),
                           const SizedBox(height: 22),
-                          if (kIsWeb) ...[
+                          ...[
                             TextField(
                               controller: _user,
                               textInputAction: TextInputAction.next,
+                              autocorrect: false,
+                              enableSuggestions: false,
                               decoration: fieldDecoration(
                                 label: 'Utilisateur',
                                 icon: Icons.person_outline_rounded,
@@ -192,9 +181,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   )
                                 : const Icon(Icons.login_rounded),
                             label: Text(
-                              kIsWeb
-                                  ? 'Se connecter'
-                                  : 'Se connecter avec Keycloak',
+                              'Se connecter',
                               style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w600,

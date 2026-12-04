@@ -20,8 +20,8 @@ String errorText(Object? e) {
   if (e is TimeoutException ||
       e is SocketException ||
       e is http.ClientException) {
-    return 'Serveur injoignable. Vérifiez que Docker tourne et que '
-        '`adb reverse` est actif (ports 8080 et 8180).';
+    return 'Serveur injoignable. Vérifiez que Docker tourne, que le téléphone '
+        'est sur le même Wi-Fi que le PC et que l’IP dans config.dart est correcte.';
   }
   return e.toString().replaceFirst('Exception: ', '');
 }

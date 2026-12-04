@@ -45,6 +45,7 @@ services:
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: docker
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
       CONFIG_SERVER_URL: http://config-server:8888
       CONFIG_FAIL_FAST: "true"   # in Docker: retry until the Config Server answers, then fail loudly
     depends_on:
@@ -58,6 +59,7 @@ services:
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: docker
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
       CONFIG_SERVER_URL: http://config-server:8888
       CONFIG_FAIL_FAST: "true"   # in Docker: retry until the Config Server answers, then fail loudly
     depends_on:
@@ -73,6 +75,7 @@ services:
       - "8080:8080"     # the ONLY public entry point
     environment:
       SPRING_PROFILES_ACTIVE: docker
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
       CONFIG_SERVER_URL: http://config-server:8888
       CONFIG_FAIL_FAST: "true"   # in Docker: retry until the Config Server answers, then fail loudly
     depends_on:

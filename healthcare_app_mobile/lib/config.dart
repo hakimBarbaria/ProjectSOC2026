@@ -13,8 +13,11 @@ class AppConfig {
 
   static const String clientId = 'healthcare-mobile';
 
-  /// Web TEST mode only (password grant). Run web on port 5173 so Keycloak accepts the origin.
+  /// Client used for the in-app login form (password grant / "Direct access grants" must be ON
+  /// for this client in Keycloak). 'healthcare-web' already allows it; you can switch to
+  /// clientId ('healthcare-mobile') after enabling Direct access grants on that client.
   static const String webClientId = 'healthcare-web';
+  static const String passwordClientId = webClientId;
 
   /// Custom scheme registered in Keycloak AND in android/app/build.gradle.kts (appAuthRedirectScheme).
   static const String redirectUri =
