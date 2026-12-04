@@ -2,13 +2,13 @@ class AppConfig {
   /// API Gateway. With `adb reverse` (see the steps) localhost works on the emulator and on a USB phone.
   static const String gatewayUrl = String.fromEnvironment(
     'GATEWAY_URL',
-    defaultValue: 'http://192.168.1.53:8080',
+    defaultValue: 'http://10.219.25.40:8080',
   );
 
   /// Must be EXACTLY the issuer written in the tokens (Keycloak KC_HOSTNAME) and configured in the gateway.
   static const String keycloakIssuer = String.fromEnvironment(
     'KEYCLOAK_ISSUER',
-    defaultValue: 'http://192.168.1.53:8180/realms/healthcare',
+    defaultValue: 'http://10.219.25.40:8180/realms/healthcare',
   );
 
   static const String clientId = 'healthcare-mobile';
